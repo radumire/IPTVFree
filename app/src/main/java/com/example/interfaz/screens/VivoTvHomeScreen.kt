@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.interfaz.AppThemeColors
 import com.example.interfaz.MainViewModel
+import com.example.interfaz.themeBackground
 import com.example.interfaz.components.tvClickable
 import com.example.interfaz.viewmodel.HomeViewModel
 import com.example.interfaz.viewmodel.PlaylistViewModel
@@ -154,13 +155,19 @@ fun VivoTvHomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        themeBg,
-                        themeSurface
+            .then(
+                if (theme.isGlass) {
+                    Modifier.themeBackground(theme)
+                } else {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                themeBg,
+                                themeSurface
+                            )
+                        )
                     )
-                )
+                }
             )
     ) {
         Column(

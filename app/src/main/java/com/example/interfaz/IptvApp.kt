@@ -39,7 +39,9 @@ import com.example.interfaz.components.TV_FOCUSED_TEXT
 import com.example.interfaz.components.TV_FOCUSED_BORDER
 import com.example.interfaz.components.LocalTvFocusAccent
 import com.example.interfaz.components.LocalTvFocusAccentLight
+import com.example.interfaz.components.LocalTvFocusIsGlass
 import com.example.interfaz.components.ProfileAvatarImage
+import androidx.compose.ui.graphics.RectangleShape
 import com.example.interfaz.screens.*
 import com.example.interfaz.viewmodel.HomeViewModel
 import com.example.interfaz.viewmodel.LiveTvViewModel
@@ -72,7 +74,8 @@ fun MainAppTheme(colors: AppThemeColors, content: @Composable () -> Unit) {
 
     CompositionLocalProvider(
         LocalTvFocusAccent provides accent,
-        LocalTvFocusAccentLight provides accentLight
+        LocalTvFocusAccentLight provides accentLight,
+        LocalTvFocusIsGlass provides colors.isGlass
     ) {
         MaterialTheme(
             colorScheme = materialScheme,
@@ -922,7 +925,7 @@ fun AppShell(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(parseHexColor(theme.bg))
+                    .themeBackground(theme)
             ) {
                 content()
             }
@@ -930,13 +933,13 @@ fun AppShell(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(parseHexColor(theme.bg))
+                    .themeBackground(theme)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .background(parseHexColor(theme.surface))
+                        .themeSurfaceBar(theme, RectangleShape)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1009,7 +1012,7 @@ fun AppShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .background(parseHexColor(theme.surface))
+                        .themeSurfaceBar(theme, RectangleShape)
                         .padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceAround,
                     verticalAlignment = Alignment.CenterVertically
@@ -1059,7 +1062,7 @@ fun AppShell(
         }
         var isSidebarVisible by remember(isTvOrBox) { mutableStateOf(true) }
 
-        Row(modifier = Modifier.fillMaxSize().background(parseHexColor(theme.bg))) {
+        Row(modifier = Modifier.fillMaxSize().themeBackground(theme)) {
             if (showSidebar) {
                 AnimatedVisibility(
                     visible = isSidebarVisible,
@@ -1070,7 +1073,7 @@ fun AppShell(
                         modifier = Modifier
                             .width(220.dp)
                             .fillMaxHeight()
-                            .background(parseHexColor(theme.surface))
+                            .themeSurfaceBar(theme, RectangleShape)
                             .padding(vertical = 16.dp, horizontal = 12.dp),
                         horizontalAlignment = Alignment.Start
                     ) {
@@ -1134,8 +1137,20 @@ fun AppShell(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
-                                        .border(1.dp, borderCol, RoundedCornerShape(8.dp))
-                                        .background(bg)
+                                        .then(
+                                            if (theme.isGlass) {
+                                                Modifier.glassPanelOverlay(
+                                                    theme = theme,
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    isFocused = isFocused,
+                                                    isSelected = isSelected
+                                                )
+                                            } else {
+                                                Modifier
+                                                    .border(1.dp, borderCol, RoundedCornerShape(8.dp))
+                                                    .background(bg)
+                                            }
+                                        )
                                         .tvClickable(shape = RoundedCornerShape(8.dp), onFocusChange = { isFocused = it }) { onNavigate(item.route) }
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically

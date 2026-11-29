@@ -33,6 +33,7 @@ import com.example.parseHexColor
 import com.example.motor.db.IptvItem
 import com.example.motor.repository.IptvRepository
 import com.example.interfaz.AppThemeColors
+import com.example.interfaz.themeBackground
 import kotlinx.coroutines.launch
 import com.example.interfaz.viewmodel.MoviesViewModel
 import com.example.interfaz.components.MovieDetailFullScreen
@@ -109,7 +110,7 @@ fun MoviesScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(parseHexColor(theme.bg)),
+                .themeBackground(theme),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -237,6 +238,11 @@ fun MoviesScreen(
                     .weight(1f)
                     .height(48.dp)
                     .background(parseHexColor(theme.surface), RoundedCornerShape(24.dp))
+                    .border(
+                        width = if (theme.isGlass) 1.dp else 0.dp,
+                        color = if (theme.isGlass) Color.White.copy(alpha = 0.40f) else Color.Transparent,
+                        shape = RoundedCornerShape(24.dp)
+                    )
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -552,7 +558,8 @@ fun MoviesScreen(
     if (isResolving) {
         androidx.compose.ui.window.Dialog(onDismissRequest = {}) {
             Card(
-                colors = CardDefaults.cardColors(containerColor = parseHexColor(theme.surface)),
+                colors = CardDefaults.cardColors(containerColor = com.example.interfaz.glassDialogContainerColor(theme)),
+                border = if (theme.isGlass) androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.42f)) else null,
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Column(

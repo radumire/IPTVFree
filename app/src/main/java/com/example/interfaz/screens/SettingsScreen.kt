@@ -39,6 +39,8 @@ import com.example.parseHexColor
 import com.example.interfaz.AppThemeColors
 import com.example.interfaz.viewmodel.SettingsViewModel
 import com.example.interfaz.THEMES_LIST
+import com.example.interfaz.themeBackground
+import com.example.interfaz.glassPanelOverlay
 import com.example.interfaz.components.tvClickable
 import com.example.interfaz.components.tvCardFocusable
 import com.example.interfaz.components.TvButton
@@ -186,14 +188,20 @@ fun SettingsScreen(
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .background(parseHexColor(theme.bg))
+            .themeBackground(theme)
     ) {
         // ─── LEFT SIDEBAR (SETTINGS CATEGORIES) ──────────────────────────────────
         Column(
             modifier = Modifier
                 .width(220.dp)
                 .fillMaxHeight()
-                .background(parseHexColor(theme.surface).copy(alpha = 0.5f))
+                .then(
+                    if (theme.isGlass) {
+                        Modifier.glassPanelOverlay(theme, androidx.compose.ui.graphics.RectangleShape)
+                    } else {
+                        Modifier.background(parseHexColor(theme.surface).copy(alpha = 0.5f))
+                    }
+                )
                 .verticalScroll(rememberScrollState())
                 .padding(12.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)
@@ -679,26 +687,67 @@ fun SettingsScreen(
                         items(THEMES_LIST) { th ->
                             val isSel = currentProfile?.themeId == th.id
                             var isThemeFocused by remember { mutableStateOf(false) }
-                            Column(
+                            val glassTileBrush = remember {
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF141B29),
+                                        Color(0xFF23304A),
+                                        Color(0xFF182236)
+                                    )
+                                )
+                            }
+                            Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isThemeFocused) TV_FOCUSED_BG else parseHexColor(th.surface))
-                                    .border(2.dp, if (isThemeFocused) TV_FOCUSED_BORDER else if (isSel) Color.White else Color.Transparent, RoundedCornerShape(8.dp))
+                                    .then(
+                                        when {
+                                            isThemeFocused -> Modifier.background(TV_FOCUSED_BG)
+                                            th.isGlass -> Modifier.background(glassTileBrush)
+                                            else -> Modifier.background(parseHexColor(th.surface))
+                                        }
+                                    )
+                                    .border(
+                                        width = if (isThemeFocused || isSel) 2.dp else if (th.isGlass) 1.dp else 0.dp,
+                                        color = when {
+                                            isThemeFocused -> TV_FOCUSED_BORDER
+                                            isSel -> Color.White
+                                            th.isGlass -> Color.White.copy(alpha = 0.65f)
+                                            else -> Color.Transparent
+                                        },
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
                                     .tvClickable(
                                         shape = RoundedCornerShape(8.dp),
                                         onFocusChange = { isThemeFocused = it }
                                     ) { viewModel.updateCurrentProfileField(themeId = th.id) }
-                                    .padding(12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text(th.emoji, fontSize = 28.sp)
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    th.name,
-                                    color = if (isThemeFocused) TV_FOCUSED_TEXT else Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (isThemeFocused) FontWeight.ExtraBold else FontWeight.Bold
-                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (th.isGlass && !isThemeFocused) {
+                                                Modifier.background(
+                                                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                        colors = listOf(
+                                                            Color.White.copy(alpha = 0.24f),
+                                                            Color.White.copy(alpha = 0.08f)
+                                                        )
+                                                    )
+                                                )
+                                            } else Modifier
+                                        )
+                                        .padding(12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(th.emoji, fontSize = 28.sp)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        th.name,
+                                        color = if (isThemeFocused) TV_FOCUSED_TEXT else Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isThemeFocused) FontWeight.ExtraBold else FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
@@ -1041,7 +1090,7 @@ fun ManageCategoriesFullScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(parseHexColor(theme.bg))
+            .themeBackground(theme)
     ) {
         Column(
             modifier = Modifier
@@ -1760,9 +1809,9 @@ fun SyncTvDialog(
                 .widthIn(max = 860.dp)
                 .fillMaxWidth(0.95f)
                 .padding(8.dp)
-                .border(1.5.dp, parseHexColor(theme.accent).copy(alpha = 0.5f), RoundedCornerShape(18.dp)),
+                .border(1.5.dp, com.example.interfaz.glassBorderColor(theme, parseHexColor(theme.accent).copy(alpha = 0.5f)), RoundedCornerShape(18.dp)),
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = parseHexColor(theme.bg))
+            colors = CardDefaults.cardColors(containerColor = com.example.interfaz.glassModalBackgroundColor(theme))
         ) {
             Column(
                 modifier = Modifier

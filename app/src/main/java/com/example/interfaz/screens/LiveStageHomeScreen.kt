@@ -80,6 +80,7 @@ import com.example.interfaz.ParentalControl
 import com.example.interfaz.ParentalPinDialog
 import com.example.interfaz.PrecomputedMoviesData
 import com.example.interfaz.PrecomputedSeriesData
+import com.example.interfaz.themeBackground
 import com.example.interfaz.components.TV_FOCUSED_BG
 import com.example.interfaz.components.TV_FOCUSED_TEXT
 import com.example.interfaz.components.tvCardFocusable
@@ -794,27 +795,34 @@ internal fun LiveStageHomeContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(themeBg, themeSurface.copy(alpha = 0.94f), themeBg)
-                )
+            .then(
+                if (theme.isGlass) {
+                    Modifier.themeBackground(theme)
+                } else {
+                    Modifier
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(themeBg, themeSurface.copy(alpha = 0.94f), themeBg)
+                            )
+                        )
+                        .drawBehind {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(themeAccent.copy(alpha = 0.16f), Color.Transparent),
+                                    center = Offset(size.width * 0.18f, size.height * 0.85f),
+                                    radius = size.maxDimension * 0.55f
+                                )
+                            )
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(themeAccentLight.copy(alpha = 0.12f), Color.Transparent),
+                                    center = Offset(size.width * 0.85f, size.height * 0.25f),
+                                    radius = size.maxDimension * 0.50f
+                                )
+                            )
+                        }
+                }
             )
-            .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(themeAccent.copy(alpha = 0.16f), Color.Transparent),
-                        center = Offset(size.width * 0.18f, size.height * 0.85f),
-                        radius = size.maxDimension * 0.55f
-                    )
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(themeAccentLight.copy(alpha = 0.12f), Color.Transparent),
-                        center = Offset(size.width * 0.85f, size.height * 0.25f),
-                        radius = size.maxDimension * 0.50f
-                    )
-                )
-            }
             .onPreviewKeyEvent { event ->
                 if (isSentinelFocused && highlightedTab == null && focusedTab == null && !isProfilesFocused && isRemoteNavigationKey(event.key)) {
                     if (event.type == KeyEventType.KeyDown) {

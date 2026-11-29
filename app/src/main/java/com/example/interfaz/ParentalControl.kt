@@ -163,11 +163,12 @@ fun ParentalPinDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = parseHexColor(theme.surface),
+            color = com.example.interfaz.glassDialogContainerColor(theme),
             modifier = Modifier
                 .widthIn(max = 380.dp)
                 .fillMaxWidth()
                 .padding(16.dp)
+                .then(if (theme.isGlass) Modifier.border(1.dp, Color.White.copy(alpha = 0.42f), RoundedCornerShape(16.dp)) else Modifier)
         ) {
             Column(
                 modifier = Modifier
@@ -533,11 +534,12 @@ fun ChangeParentalPinDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = parseHexColor(theme.surface),
+            color = com.example.interfaz.glassDialogContainerColor(theme),
             modifier = Modifier
                 .widthIn(max = 440.dp)
                 .fillMaxWidth()
                 .padding(16.dp)
+                .then(if (theme.isGlass) Modifier.border(1.dp, Color.White.copy(alpha = 0.42f), RoundedCornerShape(16.dp)) else Modifier)
         ) {
             Column(
                 modifier = Modifier

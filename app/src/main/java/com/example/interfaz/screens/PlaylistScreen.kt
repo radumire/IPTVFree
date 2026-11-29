@@ -266,12 +266,12 @@ fun PlaylistsScreen(
                         viewModel.dismissConnectDialog()
                     }
                 },
-                containerColor = parseHexColor(theme.surface),
+                containerColor = com.example.interfaz.glassDialogContainerColor(theme),
                 shape = RoundedCornerShape(20.dp),
                 modifier = Modifier
                     .fillMaxWidth(0.9f)
                     .widthIn(max = 440.dp)
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)),
+                    .border(1.dp, com.example.interfaz.glassBorderColor(theme, Color.White.copy(alpha = 0.08f)), RoundedCornerShape(20.dp)),
                 properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
                 confirmButton = {
                     if (isConnecting) {
@@ -514,7 +514,7 @@ fun PlaylistsScreen(
 
             AlertDialog(
                 onDismissRequest = { showAddPlaylistDialog = false },
-                containerColor = parseHexColor(theme.surface),
+                containerColor = com.example.interfaz.glassDialogContainerColor(theme),
                 shape = RoundedCornerShape(16.dp),
                 properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
                 modifier = Modifier
@@ -985,7 +985,7 @@ fun PlaylistsScreen(
 
             AlertDialog(
                 onDismissRequest = { showEditPlaylistDialog = false; editingPlaylist = null },
-                containerColor = parseHexColor(theme.surface),
+                containerColor = com.example.interfaz.glassDialogContainerColor(theme),
                 shape = RoundedCornerShape(16.dp),
                 properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
                 modifier = Modifier
@@ -1379,7 +1379,7 @@ fun PlaylistsScreen(
                     pendingDuplicatePl = null
                     detectedDuplicateExisting = null
                 },
-                containerColor = parseHexColor(theme.surface),
+                containerColor = com.example.interfaz.glassDialogContainerColor(theme),
                 shape = RoundedCornerShape(16.dp),
                 title = {
                     Row(
@@ -1557,7 +1557,7 @@ fun PlaylistsScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = parseHexColor(theme.surface),
+                        color = com.example.interfaz.glassDialogContainerColor(theme),
                         modifier = Modifier
                             .widthIn(min = 320.dp, max = 460.dp)
                             .fillMaxWidth(0.85f)

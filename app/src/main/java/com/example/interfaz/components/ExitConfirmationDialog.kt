@@ -75,17 +75,24 @@ fun ExitConfirmationDialog(
         ) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = themeSurface,
+                color = com.example.interfaz.glassDialogContainerColor(theme),
                 modifier = Modifier
                     .widthIn(min = 320.dp, max = 460.dp)
                     .fillMaxWidth(0.85f)
                     .border(
                         width = 1.5.dp,
                         brush = Brush.verticalGradient(
-                            colors = listOf(
-                                themeAccent.copy(alpha = 0.6f),
-                                themeAccent.copy(alpha = 0.15f)
-                            )
+                            colors = if (theme.isGlass) {
+                                listOf(
+                                    Color.White.copy(alpha = 0.65f),
+                                    Color.White.copy(alpha = 0.18f)
+                                )
+                            } else {
+                                listOf(
+                                    themeAccent.copy(alpha = 0.6f),
+                                    themeAccent.copy(alpha = 0.15f)
+                                )
+                            }
                         ),
                         shape = RoundedCornerShape(20.dp)
                     )

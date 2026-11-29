@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 // Global TV Focus CompositionLocals - Match active theme dynamically across the entire app
 val LocalTvFocusAccent = staticCompositionLocalOf { Color(0xFF3B82F6) }
 val LocalTvFocusAccentLight = staticCompositionLocalOf { Color(0xFF60A5FA) }
+val LocalTvFocusIsGlass = staticCompositionLocalOf { false }
 
 val TV_FOCUSED_BORDER = Color(0x01020305) // Sentinel color meaning "illuminate with active theme accent border"
 val TV_FOCUSED_TEXT = Color(0xFFFFFFFF) // Crisp bright white text
@@ -73,6 +74,19 @@ fun Modifier.tvFocusable(
 
     val themeAccent = LocalTvFocusAccent.current
     val themeAccentLight = LocalTvFocusAccentLight.current
+    val isGlass = LocalTvFocusIsGlass.current
+
+    val effectiveUnfocusedBg = if (isGlass && unfocusedBackgroundColor != Color.Transparent) {
+        Color.White.copy(alpha = 0.10f).compositeOver(unfocusedBackgroundColor)
+    } else {
+        unfocusedBackgroundColor
+    }
+
+    val effectiveUnfocusedBorder = if (isGlass && (unfocusedBorderColor == Color.White.copy(alpha = 0.18f) || unfocusedBorderColor == Color.White.copy(alpha = 0.12f) || (unfocusedBorderColor == Color.Transparent && unfocusedBackgroundColor != Color.Transparent))) {
+        Color.White.copy(alpha = 0.38f)
+    } else {
+        unfocusedBorderColor
+    }
 
     // Vivo-style focus:
     // Instead of turning into a flat, solid theme block,
@@ -81,22 +95,24 @@ fun Modifier.tvFocusable(
         focusedBackgroundColor == Color.Unspecified ||
         focusedBackgroundColor == TV_FOCUSED_BG
     ) {
-        if (unfocusedBackgroundColor != Color.Transparent) {
-            themeAccent.copy(alpha = 0.22f).compositeOver(unfocusedBackgroundColor)
+        val overlayColor = if (isGlass) Color.White.copy(alpha = 0.24f) else themeAccent.copy(alpha = 0.22f)
+        if (effectiveUnfocusedBg != Color.Transparent) {
+            overlayColor.compositeOver(effectiveUnfocusedBg)
         } else {
-            themeAccent.copy(alpha = 0.20f)
+            if (isGlass) Color.White.copy(alpha = 0.20f) else themeAccent.copy(alpha = 0.20f)
         }
     } else {
         focusedBackgroundColor
     }
 
     val effectiveBorder = when {
-        focusedBorderColor == null || focusedBorderColor == TV_FOCUSED_BORDER -> themeAccent
+        focusedBorderColor == null || focusedBorderColor == TV_FOCUSED_BORDER ->
+            if (isGlass) Color.White.copy(alpha = 0.92f) else themeAccent
         else -> focusedBorderColor
     }
 
     val animatedBg by animateColorAsState(
-        targetValue = if (isFocused) effectiveFocusedBg else unfocusedBackgroundColor,
+        targetValue = if (isFocused) effectiveFocusedBg else effectiveUnfocusedBg,
         animationSpec = tween(durationMillis = 150),
         label = "tvFocusBg"
     )
@@ -150,8 +166,8 @@ fun Modifier.tvFocusable(
                     .shadow(
                         elevation = 8.dp,
                         shape = shape,
-                        spotColor = themeAccent,
-                        ambientColor = themeAccent.copy(alpha = 0.45f)
+                        spotColor = if (isGlass) Color(0xFFDCE8FF) else themeAccent,
+                        ambientColor = if (isGlass) Color.White.copy(alpha = 0.45f) else themeAccent.copy(alpha = 0.45f)
                     )
                     .border(
                         width = focusedBorderWidth,
@@ -166,16 +182,16 @@ fun Modifier.tvFocusable(
             } else {
                 Modifier
                     .then(
-                        if (unfocusedBorderColor != Color.Transparent) {
+                        if (effectiveUnfocusedBorder != Color.Transparent) {
                             Modifier.border(
                                 width = unfocusedBorderWidth,
-                                color = unfocusedBorderColor,
+                                color = effectiveUnfocusedBorder,
                                 shape = shape
                             )
                         } else Modifier
                     )
                     .then(
-                        if (unfocusedBackgroundColor != Color.Transparent) {
+                        if (effectiveUnfocusedBg != Color.Transparent) {
                             Modifier.background(color = animatedBg, shape = shape)
                         } else Modifier
                     )
@@ -253,9 +269,20 @@ fun Modifier.tvCardFocusable(
 ): Modifier {
     var isFocused by remember { mutableStateOf(false) }
     val themeAccent = LocalTvFocusAccent.current
+    val isGlass = LocalTvFocusIsGlass.current
+    val effectiveUnfocusedBorder = if (isGlass && unfocusedBorderColor == Color.White.copy(alpha = 0.12f)) {
+        Color.White.copy(alpha = 0.36f)
+    } else {
+        unfocusedBorderColor
+    }
+    val effectiveUnfocusedBg = if (isGlass && unfocusedBackgroundColor != Color.Transparent) {
+        Color.White.copy(alpha = 0.08f).compositeOver(unfocusedBackgroundColor)
+    } else {
+        unfocusedBackgroundColor
+    }
     val effectiveBorderColor = when {
-        isFocused -> focusedBorderColor ?: themeAccent
-        else -> unfocusedBorderColor
+        isFocused -> focusedBorderColor ?: if (isGlass) Color.White.copy(alpha = 0.92f) else themeAccent
+        else -> effectiveUnfocusedBorder
     }
     val effectiveBorderWidth = if (isFocused) focusedBorderWidth else 1.dp
 
@@ -270,17 +297,18 @@ fun Modifier.tvCardFocusable(
         focusedBackgroundColor == Color.Unspecified ||
         focusedBackgroundColor == TV_FOCUSED_BG
     ) {
-        if (unfocusedBackgroundColor != Color.Transparent) {
-            themeAccent.copy(alpha = 0.22f).compositeOver(unfocusedBackgroundColor)
+        val overlayColor = if (isGlass) Color.White.copy(alpha = 0.24f) else themeAccent.copy(alpha = 0.22f)
+        if (effectiveUnfocusedBg != Color.Transparent) {
+            overlayColor.compositeOver(effectiveUnfocusedBg)
         } else {
-            themeAccent.copy(alpha = 0.20f)
+            if (isGlass) Color.White.copy(alpha = 0.20f) else themeAccent.copy(alpha = 0.20f)
         }
     } else {
         focusedBackgroundColor
     }
 
     val animatedBg by animateColorAsState(
-        targetValue = if (isFocused) effectiveFocusedBg else unfocusedBackgroundColor,
+        targetValue = if (isFocused) effectiveFocusedBg else effectiveUnfocusedBg,
         animationSpec = tween(durationMillis = 150),
         label = "tvCardBg"
     )
@@ -298,8 +326,8 @@ fun Modifier.tvCardFocusable(
                 Modifier.shadow(
                     elevation = elevationFocused,
                     shape = shape,
-                    spotColor = themeAccent,
-                    ambientColor = themeAccent.copy(alpha = 0.40f)
+                    spotColor = if (isGlass) Color(0xFFDCE8FF) else themeAccent,
+                    ambientColor = if (isGlass) Color.White.copy(alpha = 0.45f) else themeAccent.copy(alpha = 0.40f)
                 )
             } else Modifier
         )

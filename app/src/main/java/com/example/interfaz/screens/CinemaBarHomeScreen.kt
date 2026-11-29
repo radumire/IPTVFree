@@ -33,6 +33,7 @@ import coil.compose.AsyncImage
 import com.example.Translator
 import com.example.interfaz.AppThemeColors
 import com.example.interfaz.ParentalPinDialog
+import com.example.interfaz.themeBackground
 import com.example.interfaz.components.TvButton
 import com.example.interfaz.components.TV_FOCUSED_TEXT
 import com.example.interfaz.components.tvCardFocusable
@@ -266,7 +267,7 @@ fun CinemaBarHomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(parseHexColor(theme.bg))
+            .themeBackground(theme)
     ) {
         Column(
             modifier = Modifier

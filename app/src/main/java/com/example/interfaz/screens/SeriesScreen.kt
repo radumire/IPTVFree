@@ -41,6 +41,7 @@ import com.example.motor.db.SeriesSeason
 import com.example.motor.repository.IptvRepository
 import com.example.motor.repository.MediaDetails
 import com.example.interfaz.AppThemeColors
+import com.example.interfaz.themeBackground
 import com.example.interfaz.viewmodel.SeriesViewModel
 import com.example.interfaz.viewmodel.EpisodeWatchStatus
 import com.example.interfaz.components.TmdbPosterImage
@@ -150,7 +151,7 @@ fun SeriesScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(parseHexColor(theme.bg)),
+                .themeBackground(theme),
             contentAlignment = Alignment.Center
         ) {
             Column(
@@ -651,7 +652,7 @@ fun SeriesScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(parseHexColor(theme.bg))
+                .themeBackground(theme)
         ) {
             Column(
                 modifier = Modifier
@@ -1229,9 +1230,12 @@ fun SeriesScreen(
                         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
                     ) {
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = parseHexColor(theme.surface)),
+                            colors = CardDefaults.cardColors(containerColor = com.example.interfaz.glassDialogContainerColor(theme)),
                             shape = RoundedCornerShape(20.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                com.example.interfaz.glassBorderColor(theme, Color.White.copy(alpha = 0.15f))
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth(0.85f)
                                 .fillMaxHeight(0.80f)

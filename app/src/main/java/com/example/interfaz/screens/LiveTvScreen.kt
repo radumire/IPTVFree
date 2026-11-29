@@ -406,6 +406,11 @@ fun LiveTVScreen(
                     .weight(1f)
                     .height(48.dp)
                     .background(parseHexColor(theme.surface), RoundedCornerShape(24.dp))
+                    .border(
+                        width = if (theme.isGlass) 1.dp else 0.dp,
+                        color = if (theme.isGlass) Color.White.copy(alpha = 0.40f) else Color.Transparent,
+                        shape = RoundedCornerShape(24.dp)
+                    )
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1130,9 +1135,9 @@ private fun ChannelCheckProgressModal(
                     .padding(24.dp),
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = parseHexColor(theme.card)
+                    containerColor = com.example.interfaz.glassDialogContainerColor(theme)
                 ),
-                border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.5f))
+                border = BorderStroke(1.5.dp, com.example.interfaz.glassBorderColor(theme, accentColor.copy(alpha = 0.5f)))
             ) {
                 Column(
                     modifier = Modifier

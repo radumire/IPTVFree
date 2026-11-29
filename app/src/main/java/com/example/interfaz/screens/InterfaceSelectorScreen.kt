@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.Translator
 import com.example.interfaz.AppThemeColors
+import com.example.interfaz.themeBackground
 import com.example.interfaz.components.TV_FOCUSED_BG
 import com.example.interfaz.components.TV_FOCUSED_TEXT
 import com.example.interfaz.components.TvIconButton
@@ -90,7 +91,7 @@ fun InterfaceSelectorFullScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(themeBg)
+            .themeBackground(theme)
             .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {

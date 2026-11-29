@@ -38,6 +38,7 @@ import coil.compose.AsyncImage
 import com.example.Translator
 import com.example.interfaz.AppThemeColors
 import com.example.interfaz.ParentalPinDialog
+import com.example.interfaz.themeBackground
 import com.example.interfaz.components.*
 import com.example.interfaz.viewmodel.SportsUiState
 import com.example.interfaz.viewmodel.SportsViewModel
@@ -116,7 +117,7 @@ fun SportsScreen(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(backgroundBrush)
+                .then(if (theme.isGlass) Modifier.themeBackground(theme) else Modifier.background(backgroundBrush))
         ) {
             Column(
                 modifier = Modifier
@@ -474,8 +475,8 @@ internal fun SportsChannelSelectionDialog(
                     .widthIn(min = 480.dp, max = 620.dp)
                     .padding(24.dp),
                 shape = RoundedCornerShape(16.dp),
-                color = themeSurface,
-                border = androidx.compose.foundation.BorderStroke(1.5.dp, themeAccentLight.copy(alpha = 0.5f)),
+                color = com.example.interfaz.glassDialogContainerColor(theme),
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, com.example.interfaz.glassBorderColor(theme, themeAccentLight.copy(alpha = 0.5f))),
                 shadowElevation = 16.dp
             ) {
                 Column(

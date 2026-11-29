@@ -82,6 +82,7 @@ import coil.compose.AsyncImage
 import com.example.Translator
 import com.example.interfaz.AppThemeColors
 import com.example.interfaz.ParentalControl
+import com.example.interfaz.themeBackground
 import com.example.interfaz.ParentalPinDialog
 import com.example.interfaz.PrecomputedMoviesData
 import com.example.interfaz.PrecomputedSeriesData
@@ -623,33 +624,40 @@ internal fun ShowcaseHomeContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(themeBg, themeSurface.copy(alpha = 0.92f), themeBg)
-                )
+            .then(
+                if (theme.isGlass) {
+                    Modifier.themeBackground(theme)
+                } else {
+                    Modifier
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(themeBg, themeSurface.copy(alpha = 0.92f), themeBg)
+                            )
+                        )
+                        .drawBehind {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        themeAccent.copy(alpha = 0.14f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(size.width * 0.22f, size.height * 0.12f),
+                                    radius = size.maxDimension * 0.55f
+                                )
+                            )
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        themeAccentLight.copy(alpha = 0.10f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(size.width * 0.85f, size.height * 0.78f),
+                                    radius = size.maxDimension * 0.5f
+                                )
+                            )
+                        }
+                }
             )
-            .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            themeAccent.copy(alpha = 0.14f),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.22f, size.height * 0.12f),
-                        radius = size.maxDimension * 0.55f
-                    )
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            themeAccentLight.copy(alpha = 0.10f),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.85f, size.height * 0.78f),
-                        radius = size.maxDimension * 0.5f
-                    )
-                )
-            }
     ) {
         Column(
             modifier = Modifier

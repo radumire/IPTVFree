@@ -31,6 +31,7 @@ import androidx.compose.ui.window.Dialog
 import com.example.parseHexColor
 import com.example.motor.db.UserProfile
 import com.example.interfaz.AppThemeColors
+import com.example.interfaz.themeBackground
 import com.example.interfaz.viewmodel.ProfileViewModel
 import com.example.interfaz.components.DEFAULT_PROFILE_AVATAR
 import com.example.interfaz.components.PROFILE_AVATARS
@@ -369,7 +370,7 @@ fun ProfileSelectorScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(parseHexColor(theme.bg)),
+            .themeBackground(theme),
         contentAlignment = Alignment.Center
     ) {
         Column(

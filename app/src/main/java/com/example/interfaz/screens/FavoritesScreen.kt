@@ -72,6 +72,7 @@ import com.example.Translator
 import com.example.interfaz.AppThemeColors
 import com.example.interfaz.ParentalControl
 import com.example.interfaz.ParentalPinDialog
+import com.example.interfaz.themeBackground
 import com.example.interfaz.components.LocalTvFocusAccent
 import com.example.interfaz.components.LocalTvFocusAccentLight
 import com.example.interfaz.components.TV_FOCUSED_BG
@@ -229,7 +230,7 @@ fun FavoritesScreen(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(backgroundBrush)
+                .then(if (theme.isGlass) Modifier.themeBackground(theme) else Modifier.background(backgroundBrush))
         ) {
             Column(
                 modifier = Modifier
