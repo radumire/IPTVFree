@@ -275,6 +275,105 @@ class TitleAndYearAccuracyTest {
         assertTrue("Classic score must be penalized below threshold when file says 2018", scoreClassic < 50.0)
     }
 
+    @Test
+    fun testDelimitedTrailingYearExtractionAndProtectedTitles() {
+        val cases = listOf(
+            "EN - Big Girls Don't Cry - 2026" to TmdbService.CleanedTitle("Big Girls Don't Cry", 2026),
+            "EN - All for Christmas - 2026" to TmdbService.CleanedTitle("All for Christmas", 2026),
+            "EN - A Match for Mr Christmas - 2026" to TmdbService.CleanedTitle("A Match for Mr Christmas", 2026),
+            "EN - Fatal Photo - 2025" to TmdbService.CleanedTitle("Fatal Photo", 2025),
+            "ES | El Padrino - 1972" to TmdbService.CleanedTitle("El Padrino", 1972),
+            "Some Film | 2024" to TmdbService.CleanedTitle("Some Film", 2024),
+            "Some Film, 2023" to TmdbService.CleanedTitle("Some Film", 2023),
+            "Some Film / 2022" to TmdbService.CleanedTitle("Some Film", 2022),
+            "EN - Movie Name - 2026 [HD]" to TmdbService.CleanedTitle("Movie Name", 2026),
+            "Mission: Impossible - Fallout - 2018" to TmdbService.CleanedTitle("Mission: Impossible - Fallout", 2018),
+            "Oppenheimer 2023" to TmdbService.CleanedTitle("Oppenheimer", 2023),
+            // Protected numeric titles must remain intact without spurious year extraction
+            "Blade Runner 2049" to TmdbService.CleanedTitle("Blade Runner 2049", null),
+            "Wonder Woman 1984" to TmdbService.CleanedTitle("Wonder Woman 1984", null),
+            "Cyberpunk 2077" to TmdbService.CleanedTitle("Cyberpunk 2077", null),
+            "2001: A Space Odyssey" to TmdbService.CleanedTitle("2001: A Space Odyssey", null),
+            "Death Race 2000" to TmdbService.CleanedTitle("Death Race 2000", null),
+            "1917" to TmdbService.CleanedTitle("1917", null)
+        )
+
+        for ((raw, expected) in cases) {
+            val actual = TmdbService.cleanTitleAndExtractYear(raw)
+            assertEquals("Title mismatch for '$raw'", expected.title, actual.title)
+            assertEquals("Year mismatch for '$raw'", expected.year, actual.year)
+        }
+    }
+
+    @Test
+    fun testWrongYearCandidateRejectedBelowMinMatchScore() {
+        val cleaned = TmdbService.cleanTitleAndExtractYear("EN - Big Girls Don't Cry - 2026")
+        assertEquals("Big Girls Don't Cry", cleaned.title)
+        assertEquals(2026, cleaned.year)
+
+        val scoreExact2026 = TmdbService.calculateMovieMatchScore(
+            sourceTitle = "EN - Big Girls Don't Cry - 2026",
+            cleanTitle = cleaned.title,
+            candidateTitle = "Big Girls Don't Cry",
+            sourceYear = cleaned.year,
+            candidateYear = 2026,
+            isSeries = false,
+            candidateMediaType = "movie"
+        )
+        val scoreWrong2017 = TmdbService.calculateMovieMatchScore(
+            sourceTitle = "EN - Big Girls Don't Cry - 2026",
+            cleanTitle = cleaned.title,
+            candidateTitle = "Big Girls Don't Cry",
+            sourceYear = cleaned.year,
+            candidateYear = 2017,
+            isSeries = false,
+            candidateMediaType = "movie"
+        )
+
+        assertTrue("2026 match ($scoreExact2026) must pass MIN_MATCH_SCORE", scoreExact2026 >= TmdbService.MIN_MATCH_SCORE)
+        assertTrue("2017 mismatch ($scoreWrong2017) must be rejected below MIN_MATCH_SCORE (${TmdbService.MIN_MATCH_SCORE})", scoreWrong2017 < TmdbService.MIN_MATCH_SCORE)
+    }
+
+    @Test
+    fun testYearCacheScopingAndLegacyVersionInvalidation() {
+        val tempDir = java.nio.file.Files.createTempDirectory("tmdb_cache_test").toFile()
+        try {
+            // Simulate poisoned legacy v1 cache files from older app installation (without __cache_version)
+            java.io.File(tempDir, "tmdb_poster_cache.json").writeText(
+                """{"movie_Big Girls Don't Cry_null":"https://image.tmdb.org/t/p/w500/bad2017.jpg"}"""
+            )
+            java.io.File(tempDir, "tmdb_year_cache.json").writeText(
+                """{"movie_Big Girls Don't Cry":2017,"movie_EN - Big Girls Don't Cry - 2026":2017}"""
+            )
+
+            TmdbService.resetAndInitForTest(tempDir)
+
+            // Legacy v1 cache entries must be invalidated on init
+            assertNull(TmdbService.getCachedYear("EN - Big Girls Don't Cry - 2026", isSeries = false))
+            assertNull(TmdbService.getCachedYear("Big Girls Don't Cry", isSeries = false))
+
+            // Caching a 2017 entry must never leak into an explicitly 2026-tagged entry
+            TmdbService.putCachedMediaDetails(
+                title = "Big Girls Don't Cry (2017)",
+                isSeries = false,
+                details = TmdbService.MediaDetails(
+                    title = "Big Girls Don't Cry",
+                    overview = "2017 overview",
+                    posterUrl = null,
+                    backdropUrl = null,
+                    releaseDate = "2017-01-01",
+                    year = 2017,
+                    voteAverage = null,
+                    genres = emptyList()
+                )
+            )
+            assertEquals(2017, TmdbService.getCachedYear("Big Girls Don't Cry (2017)", isSeries = false))
+            assertNull(TmdbService.getCachedYear("EN - Big Girls Don't Cry - 2026", isSeries = false))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
     private fun normalizeForComparison(s: String): String {
         return s.trim()
             .replace(Regex("\\s+"), " ")

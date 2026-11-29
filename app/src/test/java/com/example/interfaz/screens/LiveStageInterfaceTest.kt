@@ -171,9 +171,9 @@ class LiveStageInterfaceTest {
                     onSelectPreviewChannel = { selectedChannels.add(it) },
                     onOpenFullscreenPreview = { fullscreenOpenedCount++ },
                     onMatchClick = { selectedMatches.add(it) },
-                    onMovieClick = { selectedMovies.add(it) },
-                    onSeriesClick = { selectedSeries.add(it) },
-                    onFavoriteClick = { selectedFavorites.add(it) },
+                    onMovieClick = { movie, _ -> selectedMovies.add(movie) },
+                    onSeriesClick = { seriesItem, _ -> selectedSeries.add(seriesItem) },
+                    onFavoriteClick = { fav, _ -> selectedFavorites.add(fav) },
                     onSelectInterface = { selectedInterfaces.add(it) },
                     onNavigate = { navigatedRoutes.add(it) },
                     onExitRequest = {},
@@ -292,9 +292,9 @@ class LiveStageInterfaceTest {
                     onSelectPreviewChannel = {},
                     onOpenFullscreenPreview = {},
                     onMatchClick = {},
-                    onMovieClick = {},
-                    onSeriesClick = {},
-                    onFavoriteClick = {},
+                    onMovieClick = { _, _ -> },
+                    onSeriesClick = { _, _ -> },
+                    onFavoriteClick = { _, _ -> },
                     onSelectInterface = {},
                     onNavigate = {},
                     onExitRequest = {},
@@ -345,9 +345,9 @@ class LiveStageInterfaceTest {
                     onSelectPreviewChannel = {},
                     onOpenFullscreenPreview = {},
                     onMatchClick = {},
-                    onMovieClick = {},
-                    onSeriesClick = {},
-                    onFavoriteClick = {},
+                    onMovieClick = { _, _ -> },
+                    onSeriesClick = { _, _ -> },
+                    onFavoriteClick = { _, _ -> },
                     onSelectInterface = {},
                     onNavigate = { navigatedRoutes.add(it) },
                     onExitRequest = {},
@@ -443,9 +443,9 @@ class LiveStageInterfaceTest {
                     onSelectPreviewChannel = {},
                     onOpenFullscreenPreview = {},
                     onMatchClick = {},
-                    onMovieClick = {},
-                    onSeriesClick = {},
-                    onFavoriteClick = {},
+                    onMovieClick = { _, _ -> },
+                    onSeriesClick = { _, _ -> },
+                    onFavoriteClick = { _, _ -> },
                     onSelectInterface = {},
                     onNavigate = {},
                     onExitRequest = {},
@@ -478,5 +478,65 @@ class LiveStageInterfaceTest {
         composeTestRule.runOnIdle { currentPersistedTab.value = LiveStageTab.SETTINGS }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("livestage_interface_item_showcase").assertIsDisplayed()
+    }
+
+    @Test
+    fun liveStageHomeContent_restoresFocusToClickedMovieTileWhenReturning() {
+        val movies = (0..12).map { idx ->
+            IptvItem(name = "Película Row $idx", url = "http://ex/m$idx.mp4", logo = null, group = "Acción")
+        }
+        val targetIndex = 9
+        val targetKey = liveStageMediaItemKey(targetIndex, movies[targetIndex])
+        var consumed = false
+        val playlist = Playlist(id = 1L, name = "Lista Test", type = "xtream", host = "http://demo.tv:8080")
+
+        composeTestRule.setContent {
+            Box(modifier = Modifier.size(width = 1280.dp, height = 720.dp)) {
+                LiveStageHomeContent(
+                    settings = PlayerSettings(lang = "es", homeLayout = "live_stage"),
+                    activePlaylist = playlist,
+                    isOnline = true,
+                    totalLiveCount = 0,
+                    totalMoviesCount = movies.size,
+                    totalSeriesCount = 0,
+                    categoryChannels = emptyList(),
+                    selectedPreviewChannel = null,
+                    isChannelLocked = { false },
+                    isResolvingPreview = false,
+                    hasPreviewStream = false,
+                    newestMovies = movies,
+                    precomputedMoviesData = PrecomputedMoviesData(
+                        groups = listOf("Acción"),
+                        allMovies = movies,
+                        groupToMovies = mapOf("Acción" to movies),
+                        categoryCounts = mapOf("Acción" to movies.size),
+                        totalMoviesCount = movies.size
+                    ),
+                    precomputedSeriesData = null,
+                    sportsUiState = SportsUiState(isLoading = false),
+                    favorites = emptyList(),
+                    onSelectPreviewChannel = {},
+                    onOpenFullscreenPreview = {},
+                    onMatchClick = {},
+                    onMovieClick = { _, _ -> },
+                    onSeriesClick = { _, _ -> },
+                    onFavoriteClick = { _, _ -> },
+                    onSelectInterface = {},
+                    onNavigate = {},
+                    onExitRequest = {},
+                    theme = THEMES_LIST.first(),
+                    initialSelectedTab = LiveStageTab.MOVIES,
+                    pendingRestoreFocus = LiveStageTab.MOVIES.name to targetKey,
+                    onRestoreFocusConsumed = { consumed = true }
+                )
+            }
+        }
+
+        composeTestRule.mainClock.advanceTimeBy(300L)
+        composeTestRule.waitForIdle()
+
+        assertTrue(consumed)
+        composeTestRule.onNodeWithTag("livestage_tab_movies").assertIsNotFocused()
+        composeTestRule.onNodeWithTag("livestage_movies_item_$targetIndex").assertIsDisplayed().assertIsFocused()
     }
 }

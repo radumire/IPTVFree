@@ -400,10 +400,13 @@ class SubtitleCatProvider(
             val totalInLang = entriesForLang.size
 
             entriesForLang.take(2).forEachIndexed { index, item ->
+                val isHearingImpaired = SubtitleMatcher.containsSdhMarker(item.downloadUrl) ||
+                    SubtitleMatcher.containsSdhMarker(item.titleOrDesc)
+                val sdhSuffix = if (isHearingImpaired) " (SDH)" else ""
                 val label = if (totalInLang > 1) {
-                    "$langDisplayName ${index + 1} · SubtitleCat"
+                    "$langDisplayName ${index + 1} · SubtitleCat$sdhSuffix"
                 } else {
-                    "$langDisplayName · SubtitleCat"
+                    "$langDisplayName · SubtitleCat$sdhSuffix"
                 }
 
                 val extSub = ExternalSubtitle(
@@ -417,7 +420,8 @@ class SubtitleCatProvider(
                     season = item.season ?: request.season,
                     episode = item.episode ?: request.episode,
                     year = request.year,
-                    score = 200
+                    score = 200,
+                    isHearingImpaired = isHearingImpaired
                 )
                 finalExternalSubs.add(extSub)
             }

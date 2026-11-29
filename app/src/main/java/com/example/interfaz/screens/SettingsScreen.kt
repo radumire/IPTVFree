@@ -560,6 +560,14 @@ fun SettingsScreen(
                         theme = theme
                     )
 
+                    SettingsToggleRow(
+                        title = Translator.translate("sub_dialogue_only", lang),
+                        subtitle = Translator.translate("sub_dialogue_only_desc", lang),
+                        checked = settingsObj.subtitleDialogueOnly,
+                        onCheckedChange = { viewModel.updateCurrentProfileField(settings = settingsObj.copy(subtitleDialogueOnly = it)) },
+                        theme = theme
+                    )
+
                     if (settingsObj.subtitles) {
                         SettingsSelectorRow(
                             title = Translator.translate("pref_lang", lang),

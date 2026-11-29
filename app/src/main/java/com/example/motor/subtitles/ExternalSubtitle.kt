@@ -19,5 +19,6 @@ data class ExternalSubtitle(
     val pageUrl: String? = null,
     val score: Int? = null,
     val fileId: Long? = null,
-    val searchStrategy: String? = null
+    val searchStrategy: String? = null,
+    val isHearingImpaired: Boolean = false
 )

@@ -25,8 +25,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -47,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -201,6 +204,7 @@ fun ShowcaseHomeScreen(
     val precomputedMoviesData by moviesViewModel.precomputedMoviesData.collectAsStateWithLifecycle()
     val precomputedSeriesData by seriesViewModel.precomputedSeriesData.collectAsStateWithLifecycle()
     val sportsUiState by sportsViewModel.uiState.collectAsStateWithLifecycle()
+    val pendingRestoreFocus by homeViewModel.showcasePendingRestoreFocus.collectAsStateWithLifecycle()
 
     val scope = rememberCoroutineScope()
     val lang = settings.lang
@@ -278,11 +282,13 @@ fun ShowcaseHomeScreen(
                 launchLiveChannel(ch, catName, catChannels)
             }
         },
-        onMovieClick = { movie ->
+        onMovieClick = { movie, itemKey ->
+            homeViewModel.setShowcaseReturnFocus("movies", itemKey)
             moviesViewModel.pendingSelectedMovie.value = movie
             onNavigate("movies")
         },
-        onSeriesClick = { series ->
+        onSeriesClick = { series, itemKey ->
+            homeViewModel.setShowcaseReturnFocus("series", itemKey)
             seriesViewModel.pendingSelectedSeries.value = series
             onNavigate("series")
         },
@@ -293,12 +299,13 @@ fun ShowcaseHomeScreen(
                 onNotice = { noticeMessage = it }
             )
         },
-        onFavoriteClick = { fav ->
+        onFavoriteClick = { fav, itemKey ->
             val normType = IptvRepository.normalizeFavoriteType(fav.type)
             if (normType == "movie") {
                 val matchedMovie = precomputedMoviesData?.allMovies?.firstOrNull {
                     IptvRepository.matchesFavorite(it, "movie", fav)
                 } ?: IptvRepository.toFallbackIptvItem(fav)
+                homeViewModel.setShowcaseReturnFocus("favorites", itemKey)
                 moviesViewModel.pendingSelectedMovie.value = matchedMovie
                 onNavigate("movies")
             } else {
@@ -307,6 +314,7 @@ fun ShowcaseHomeScreen(
                     try {
                         when (val res = homeViewModel.resolveFavorite(fav)) {
                             is HomeViewModel.FavoriteResolution.OpenSeries -> {
+                                homeViewModel.setShowcaseReturnFocus("favorites", itemKey)
                                 seriesViewModel.pendingSelectedSeries.value = res.seriesItem
                                 onNavigate("series")
                             }
@@ -340,6 +348,11 @@ fun ShowcaseHomeScreen(
                 }
             }
         },
+        pendingRestoreFocus = pendingRestoreFocus,
+        moviesRowState = homeViewModel.showcaseMoviesRowState,
+        seriesRowState = homeViewModel.showcaseSeriesRowState,
+        favoritesRowState = homeViewModel.showcaseFavoritesRowState,
+        onRestoreFocusConsumed = { homeViewModel.consumeShowcaseReturnFocus() },
         onNavigate = onNavigate,
         onExitRequest = onExitRequest,
         theme = theme
@@ -485,16 +498,29 @@ internal fun ShowcaseHomeContent(
     favorites: List<FavoriteItem>,
     isChannelLocked: (IptvItem) -> Boolean = { false },
     onChannelClick: ((channel: IptvItem, categoryName: String, categoryChannels: List<IptvItem>) -> Unit)? = null,
-    onMovieClick: ((IptvItem) -> Unit)? = null,
-    onSeriesClick: ((IptvItem) -> Unit)? = null,
+    onMovieClick: ((IptvItem, String) -> Unit)? = null,
+    onSeriesClick: ((IptvItem, String) -> Unit)? = null,
     onMatchClick: ((SportsEvent) -> Unit)? = null,
-    onFavoriteClick: ((FavoriteItem) -> Unit)? = null,
+    onFavoriteClick: ((FavoriteItem, String) -> Unit)? = null,
+    pendingRestoreFocus: Pair<String, String>? = null,
+    moviesRowState: LazyListState = rememberLazyListState(),
+    seriesRowState: LazyListState = rememberLazyListState(),
+    favoritesRowState: LazyListState = rememberLazyListState(),
+    onRestoreFocusConsumed: () -> Unit = {},
     onNavigate: (String) -> Unit,
     onExitRequest: () -> Unit,
     theme: AppThemeColors
 ) {
     val lang = settings.lang
-    val initialFocusRequester = rememberTvInitialFocusRequester()
+    val initialFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(120L)
+        if (pendingRestoreFocus == null) {
+            try {
+                initialFocusRequester.requestFocus()
+            } catch (_: Exception) {}
+        }
+    }
 
     BackHandler(enabled = true) {
         onExitRequest()
@@ -751,9 +777,12 @@ internal fun ShowcaseHomeContent(
                             themeSurface = themeSurface,
                             testTag = "showcase_card_movies",
                             onHeaderClick = { onNavigate("movies") },
-                            onItemClick = { movie ->
-                                if (onMovieClick != null) onMovieClick(movie) else onNavigate("movies")
+                            onItemClick = { movie, itemKey ->
+                                if (onMovieClick != null) onMovieClick(movie, itemKey) else onNavigate("movies")
                             },
+                            listState = moviesRowState,
+                            pendingRestoreFocusKey = pendingRestoreFocus?.takeIf { it.first == "movies" }?.second,
+                            onRestoreFocusConsumed = onRestoreFocusConsumed,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
@@ -769,9 +798,12 @@ internal fun ShowcaseHomeContent(
                             themeSurface = themeSurface,
                             testTag = "showcase_card_series",
                             onHeaderClick = { onNavigate("series") },
-                            onItemClick = { series ->
-                                if (onSeriesClick != null) onSeriesClick(series) else onNavigate("series")
+                            onItemClick = { series, itemKey ->
+                                if (onSeriesClick != null) onSeriesClick(series, itemKey) else onNavigate("series")
                             },
+                            listState = seriesRowState,
+                            pendingRestoreFocusKey = pendingRestoreFocus?.takeIf { it.first == "series" }?.second,
+                            onRestoreFocusConsumed = onRestoreFocusConsumed,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
@@ -812,9 +844,12 @@ internal fun ShowcaseHomeContent(
                             themeCard = themeCard,
                             themeSurface = themeSurface,
                             onHeaderClick = { onNavigate("favorites") },
-                            onFavoriteClick = { fav ->
-                                if (onFavoriteClick != null) onFavoriteClick(fav) else onNavigate("favorites")
+                            onFavoriteClick = { fav, itemKey ->
+                                if (onFavoriteClick != null) onFavoriteClick(fav, itemKey) else onNavigate("favorites")
                             },
+                            listState = favoritesRowState,
+                            pendingRestoreFocusKey = pendingRestoreFocus?.takeIf { it.first == "favorites" }?.second,
+                            onRestoreFocusConsumed = onRestoreFocusConsumed,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
@@ -1061,11 +1096,37 @@ private fun ShowcaseMediaPanel(
     themeSurface: Color,
     testTag: String,
     onHeaderClick: () -> Unit,
-    onItemClick: (IptvItem) -> Unit,
-    modifier: Modifier = Modifier
+    onItemClick: (IptvItem, String) -> Unit,
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    pendingRestoreFocusKey: String? = null,
+    onRestoreFocusConsumed: () -> Unit = {}
 ) {
     var isHeaderFocused by remember { mutableStateOf(false) }
     val stripItems = items.take(3)
+    val itemFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
+
+    LaunchedEffect(pendingRestoreFocusKey, items.size) {
+        val targetKey = pendingRestoreFocusKey ?: return@LaunchedEffect
+        val targetIndex = items.indices.firstOrNull { idx ->
+            val mediaItem = items[idx]
+            "${idx}_${mediaItem.seriesId ?: mediaItem.url ?: mediaItem.name}" == targetKey
+        } ?: -1
+        if (targetIndex >= 0) {
+            val isVisible = listState.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+            if (!isVisible) {
+                try { listState.scrollToItem(targetIndex) } catch (_: Exception) {}
+            }
+        }
+        delay(80L)
+        if (itemFocusRequesters[targetKey] == null) {
+            delay(80L)
+        }
+        try {
+            itemFocusRequesters[targetKey]?.requestFocus()
+        } catch (_: Exception) {}
+        onRestoreFocusConsumed()
+    }
 
     Column(
         modifier = modifier
@@ -1186,6 +1247,7 @@ private fun ShowcaseMediaPanel(
             } else {
                 val tileWidth = ((maxWidth - 16.dp) / 3f).coerceAtLeast(72.dp)
                 LazyRow(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("${testTag}_list"),
@@ -1196,6 +1258,12 @@ private fun ShowcaseMediaPanel(
                         items = items,
                         key = { idx, mediaItem -> "${idx}_${mediaItem.seriesId ?: mediaItem.url ?: mediaItem.name}" }
                     ) { idx, mediaItem ->
+                        val itemKey = "${idx}_${mediaItem.seriesId ?: mediaItem.url ?: mediaItem.name}"
+                        val tileFocusRequester = remember(itemKey) { FocusRequester() }
+                        DisposableEffect(itemKey) {
+                            itemFocusRequesters[itemKey] = tileFocusRequester
+                            onDispose { itemFocusRequesters.remove(itemKey) }
+                        }
                         Box(
                             modifier = Modifier
                                 .width(tileWidth)
@@ -1210,7 +1278,8 @@ private fun ShowcaseMediaPanel(
                                     unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
                                     focusedBorderColor = themeAccentLight,
                                     focusedBorderWidth = 2.dp,
-                                    onClick = { onItemClick(mediaItem) }
+                                    focusRequester = tileFocusRequester,
+                                    onClick = { onItemClick(mediaItem, itemKey) }
                                 )
                                 .padding(2.dp)
                         ) {
@@ -1567,10 +1636,36 @@ private fun ShowcaseFavoritesPanel(
     themeCard: Color,
     themeSurface: Color,
     onHeaderClick: () -> Unit,
-    onFavoriteClick: (FavoriteItem) -> Unit,
-    modifier: Modifier = Modifier
+    onFavoriteClick: (FavoriteItem, String) -> Unit,
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    pendingRestoreFocusKey: String? = null,
+    onRestoreFocusConsumed: () -> Unit = {}
 ) {
     var isHeaderFocused by remember { mutableStateOf(false) }
+    val itemFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
+
+    LaunchedEffect(pendingRestoreFocusKey, favorites.size) {
+        val targetKey = pendingRestoreFocusKey ?: return@LaunchedEffect
+        val targetIndex = favorites.indices.firstOrNull { idx ->
+            val fav = favorites[idx]
+            "${idx}_${fav.id}_${fav.playlistId}" == targetKey
+        } ?: -1
+        if (targetIndex >= 0) {
+            val isVisible = listState.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+            if (!isVisible) {
+                try { listState.scrollToItem(targetIndex) } catch (_: Exception) {}
+            }
+        }
+        delay(80L)
+        if (itemFocusRequesters[targetKey] == null) {
+            delay(80L)
+        }
+        try {
+            itemFocusRequesters[targetKey]?.requestFocus()
+        } catch (_: Exception) {}
+        onRestoreFocusConsumed()
+    }
 
     Column(
         modifier = modifier
@@ -1630,6 +1725,7 @@ private fun ShowcaseFavoritesPanel(
             ) {
                 val tileWidth = ((maxWidth - 16.dp) / 3f).coerceAtLeast(72.dp)
                 LazyRow(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("showcase_favorites_list"),
@@ -1640,6 +1736,12 @@ private fun ShowcaseFavoritesPanel(
                         items = favorites,
                         key = { idx, fav -> "${idx}_${fav.id}_${fav.playlistId}" }
                     ) { idx, fav ->
+                        val itemKey = "${idx}_${fav.id}_${fav.playlistId}"
+                        val tileFocusRequester = remember(itemKey) { FocusRequester() }
+                        DisposableEffect(itemKey) {
+                            itemFocusRequesters[itemKey] = tileFocusRequester
+                            onDispose { itemFocusRequesters.remove(itemKey) }
+                        }
                         val normalizedType = IptvRepository.normalizeFavoriteType(fav.type)
                         val fallbackIcon = if (normalizedType == "series") Icons.Default.Subscriptions else Icons.Default.Movie
                         Box(
@@ -1656,7 +1758,8 @@ private fun ShowcaseFavoritesPanel(
                                     unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
                                     focusedBorderColor = themeAccentLight,
                                     focusedBorderWidth = 2.dp,
-                                    onClick = { onFavoriteClick(fav) }
+                                    focusRequester = tileFocusRequester,
+                                    onClick = { onFavoriteClick(fav, itemKey) }
                                 )
                                 .padding(2.dp)
                         ) {

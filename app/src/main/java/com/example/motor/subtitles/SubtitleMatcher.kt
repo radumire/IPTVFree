@@ -555,7 +555,32 @@ object SubtitleMatcher {
             else -> 100
         }
 
+        // Prefer non-SDH (dialogue-only) subtitles within the same language/quality tier
+        if (!sub.isHearingImpaired) {
+            score += 150
+        }
+
         return score
+    }
+
+    /**
+     * Detects Hearing Impaired / SDH / Closed Captions release markers in filenames or release tags.
+     * Avoids false positives on regular words like "Hi, Mom!".
+     */
+    fun containsSdhMarker(text: String?): Boolean {
+        if (text.isNullOrBlank()) return false
+        if (Regex("""(?i)\b(SDH|hearing[\s._-]*impaired|sordos)\b""").containsMatchIn(text)) {
+            return true
+        }
+        // Bracketed [hi]/[cc] or (hi)/(cc) (case-insensitive)
+        if (Regex("""(?i)[\[\(]\s*(HI|CC)\s*[\]\)]""").containsMatchIn(text)) {
+            return true
+        }
+        // Case-sensitive uppercase HI or CC bounded by release delimiters
+        if (Regex("""(?:^|[.\[\(_\-\s])(CC|HI)(?:$|[.\]\)_\-\s])""").containsMatchIn(text)) {
+            return true
+        }
+        return false
     }
 
     fun containsChinese(text: String?): Boolean {

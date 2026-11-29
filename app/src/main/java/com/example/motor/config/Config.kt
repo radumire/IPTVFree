@@ -134,6 +134,7 @@ data class PlayerSettings(
     val subtitleSize: String = "Normal",
     val subtitleColor: String = "Blanco",
     val subtitleBg: Boolean = true,
+    val subtitleDialogueOnly: Boolean = true,
     val player: String = "Player integrado",
     val decode: String = "Automático",
     val ratio: String = "Ajustar",

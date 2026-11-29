@@ -42,8 +42,8 @@ import com.example.interfaz.components.tvCardFocusable
 import com.example.interfaz.components.TvIconButton
 import com.example.interfaz.components.TV_FOCUSED_BG
 import com.example.interfaz.components.TV_FOCUSED_TEXT
+import androidx.compose.ui.focus.FocusRequester
 import com.example.interfaz.components.TV_FOCUSED_BORDER
-import com.example.interfaz.components.rememberTvInitialFocusRequester
 
 @Composable
 fun MoviesScreen(
@@ -67,15 +67,31 @@ fun MoviesScreen(
     val pendingMovie by viewModel.pendingSelectedMovie.collectAsStateWithLifecycle()
     var selectedMovieItem by remember { mutableStateOf<IptvItem?>(null) }
     var openedFromHome by remember { mutableStateOf(false) }
-    val initialFocusRequester = rememberTvInitialFocusRequester()
+    val initialFocusRequester = remember { FocusRequester() }
+    val itemFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
+    var lastOpenedMovieKey by remember { mutableStateOf<String?>(null) }
+    var lastOpenedMovieIndex by remember { mutableStateOf<Int?>(null) }
+    var pendingRestoreFocusKey by remember { mutableStateOf<String?>(null) }
+    var pendingRestoreFocusIndex by remember { mutableStateOf<Int?>(null) }
 
     val scope = rememberCoroutineScope()
     var isResolving by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(120L)
+        if (selectedMovieItem == null && pendingMovie == null && pendingRestoreFocusKey == null) {
+            try {
+                initialFocusRequester.requestFocus()
+            } catch (_: Exception) {}
+        }
+    }
 
     LaunchedEffect(pendingMovie) {
         pendingMovie?.let {
             selectedMovieItem = it
             openedFromHome = true
+            pendingRestoreFocusKey = null
+            pendingRestoreFocusIndex = null
             viewModel.pendingSelectedMovie.value = null
         }
     }
@@ -156,10 +172,35 @@ fun MoviesScreen(
 
     LaunchedEffect(debouncedSearchQuery) {
         if (debouncedSearchQuery.isNotBlank()) {
+            pendingRestoreFocusKey = null
+            pendingRestoreFocusIndex = null
             try {
                 viewModel.moviesGridState.scrollToItem(0)
             } catch (_: Exception) {}
         }
+    }
+
+    LaunchedEffect(selectedMovieItem, pendingRestoreFocusKey, activeMovies.size) {
+        val targetKey = pendingRestoreFocusKey ?: return@LaunchedEffect
+        if (selectedMovieItem != null) return@LaunchedEffect
+        val targetIndex = pendingRestoreFocusIndex
+        if (targetIndex != null && targetIndex in activeMovies.indices) {
+            val isVisible = viewModel.moviesGridState.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+            if (!isVisible) {
+                try {
+                    viewModel.moviesGridState.scrollToItem(targetIndex)
+                } catch (_: Exception) {}
+            }
+        }
+        kotlinx.coroutines.delay(70L)
+        if (itemFocusRequesters[targetKey] == null) {
+            kotlinx.coroutines.delay(80L)
+        }
+        try {
+            itemFocusRequesters[targetKey]?.requestFocus()
+        } catch (_: Exception) {}
+        pendingRestoreFocusKey = null
+        pendingRestoreFocusIndex = null
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -293,6 +334,8 @@ fun MoviesScreen(
                                     onFocusChange = { isFocused = it },
                                     onClick = {
                                         searchQuery = "" // Reset search to show group content
+                                        pendingRestoreFocusKey = null
+                                        pendingRestoreFocusIndex = null
                                         if (viewModel.selectedCategoryFlow.value != group) {
                                             viewModel.selectedCategoryFlow.value = group
                                             scope.launch {
@@ -358,8 +401,16 @@ fun MoviesScreen(
                     ) {
                         itemsIndexed(
                             items = activeMovies,
-                            key = { index, it -> "${it.name}_${it.group}_${it.url ?: ""}_$index" }
-                        ) { _, item ->
+                            key = { index, it -> movieGridItemKey(index, it) }
+                        ) { index, item ->
+                            val itemKey = movieGridItemKey(index, item)
+                            val cardFocusRequester = remember(itemKey) { FocusRequester() }
+                            DisposableEffect(itemKey) {
+                                itemFocusRequesters[itemKey] = cardFocusRequester
+                                onDispose {
+                                    itemFocusRequesters.remove(itemKey)
+                                }
+                            }
                             val cleanedInfo = remember(item.name) {
                                 viewModel.cleanTitleAndExtractYear(item.name)
                             }
@@ -381,8 +432,13 @@ fun MoviesScreen(
                                         unfocusedBackgroundColor = parseHexColor(theme.card).copy(alpha = 0.55f),
                                         focusedBackgroundColor = parseHexColor(theme.accent).copy(alpha = 0.35f),
                                         focusedBorderColor = parseHexColor(theme.accent),
+                                        focusRequester = cardFocusRequester,
                                         onFocusChange = { isFocused = it },
-                                        onClick = { selectedMovieItem = item }
+                                        onClick = {
+                                            lastOpenedMovieKey = itemKey
+                                            lastOpenedMovieIndex = index
+                                            selectedMovieItem = item
+                                        }
                                     )
                                     .padding(8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
@@ -475,10 +531,14 @@ fun MoviesScreen(
                     }
                 },
                 onBack = {
+                    val wasOpenedFromHome = openedFromHome
                     selectedMovieItem = null
-                    if (openedFromHome) {
+                    if (wasOpenedFromHome) {
                         openedFromHome = false
                         onBack()
+                    } else {
+                        pendingRestoreFocusKey = lastOpenedMovieKey
+                        pendingRestoreFocusIndex = lastOpenedMovieIndex
                     }
                 },
                 theme = theme,
@@ -507,3 +567,6 @@ fun MoviesScreen(
         }
     }
 }
+
+private fun movieGridItemKey(index: Int, item: IptvItem): String =
+    "${item.name}_${item.group}_${item.url ?: ""}_$index"

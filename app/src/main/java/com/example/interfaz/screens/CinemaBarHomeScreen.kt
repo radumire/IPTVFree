@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -89,11 +90,13 @@ fun CinemaBarHomeScreen(
     theme: AppThemeColors
 ) {
     val savedTabKey by homeViewModel.cinemaBarSelectedTab.collectAsStateWithLifecycle()
+    val pendingRestoreFocus by homeViewModel.cinemaBarPendingRestoreFocus.collectAsStateWithLifecycle()
     val selectedTab = remember(savedTabKey) {
         CinemaTab.values().find { it.key == savedTabKey } ?: CinemaTab.SERIES
     }
     var sportsNotice by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val itemFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
 
     val settings by homeViewModel.settings.collectAsStateWithLifecycle()
     val activePlaylist by homeViewModel.activePlaylist.collectAsStateWithLifecycle()
@@ -223,6 +226,41 @@ fun CinemaBarHomeScreen(
     // Featured favorites list
     val featuredFavoritesList = remember(favoritesList) {
         favoritesList.take(25)
+    }
+
+    LaunchedEffect(selectedTab, pendingRestoreFocus, featuredSeriesList.size, featuredMoviesList.size, featuredFavoritesList.size) {
+        val target = pendingRestoreFocus ?: return@LaunchedEffect
+        if (target.first != selectedTab.key) return@LaunchedEffect
+        val targetKey = target.second
+        val (rowState, targetIndex) = when (selectedTab) {
+            CinemaTab.SERIES -> homeViewModel.cinemaBarSeriesRowState to featuredSeriesList.indices.firstOrNull { idx ->
+                val s = featuredSeriesList[idx]
+                "${s.name}_${s.url ?: idx}_$idx" == targetKey
+            }
+            CinemaTab.MOVIES -> homeViewModel.cinemaBarMoviesRowState to featuredMoviesList.indices.firstOrNull { idx ->
+                val m = featuredMoviesList[idx]
+                "${m.name}_${m.url ?: idx}_$idx" == targetKey
+            }
+            CinemaTab.FAVORITES -> homeViewModel.cinemaBarFavoritesRowState to featuredFavoritesList.indices.firstOrNull { idx ->
+                val f = featuredFavoritesList[idx]
+                "${f.id}_${f.url}_$idx" == targetKey
+            }
+            else -> null to null
+        }
+        if (rowState != null && targetIndex != null && targetIndex >= 0) {
+            val isVisible = rowState.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+            if (!isVisible) {
+                try { rowState.scrollToItem(targetIndex) } catch (_: Exception) {}
+            }
+        }
+        delay(80L)
+        if (itemFocusRequesters[targetKey] == null) {
+            delay(80L)
+        }
+        try {
+            itemFocusRequesters[targetKey]?.requestFocus()
+        } catch (_: Exception) {}
+        homeViewModel.consumeCinemaBarReturnFocus()
     }
 
     Box(
@@ -399,6 +437,7 @@ fun CinemaBarHomeScreen(
                             )
                         } else {
                             LazyRow(
+                                state = homeViewModel.cinemaBarSeriesRowState,
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
@@ -406,13 +445,21 @@ fun CinemaBarHomeScreen(
                                 itemsIndexed(
                                     items = featuredSeriesList,
                                     key = { index, seriesItem -> "${seriesItem.name}_${seriesItem.url ?: index}_$index" }
-                                ) { _, seriesItem ->
+                                ) { index, seriesItem ->
+                                    val itemKey = "${seriesItem.name}_${seriesItem.url ?: index}_$index"
+                                    val cardFocusRequester = remember(itemKey) { FocusRequester() }
+                                    DisposableEffect(itemKey) {
+                                        itemFocusRequesters[itemKey] = cardFocusRequester
+                                        onDispose { itemFocusRequesters.remove(itemKey) }
+                                    }
                                     CinemaCard(
                                         title = seriesItem.name,
                                         logo = seriesItem.logo,
                                         badge = seriesItem.group ?: "SERIE",
                                         theme = theme,
+                                        focusRequester = cardFocusRequester,
                                         onClick = {
+                                            homeViewModel.setCinemaBarReturnFocus(CinemaTab.SERIES.key, itemKey)
                                             seriesViewModel.pendingSelectedSeries.value = seriesItem
                                             onNavigate("series")
                                         }
@@ -431,6 +478,7 @@ fun CinemaBarHomeScreen(
                             )
                         } else {
                             LazyRow(
+                                state = homeViewModel.cinemaBarMoviesRowState,
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
@@ -438,13 +486,21 @@ fun CinemaBarHomeScreen(
                                 itemsIndexed(
                                     items = featuredMoviesList,
                                     key = { index, movieItem -> "${movieItem.name}_${movieItem.url ?: index}_$index" }
-                                ) { _, movieItem ->
+                                ) { index, movieItem ->
+                                    val itemKey = "${movieItem.name}_${movieItem.url ?: index}_$index"
+                                    val cardFocusRequester = remember(itemKey) { FocusRequester() }
+                                    DisposableEffect(itemKey) {
+                                        itemFocusRequesters[itemKey] = cardFocusRequester
+                                        onDispose { itemFocusRequesters.remove(itemKey) }
+                                    }
                                     CinemaCard(
                                         title = movieItem.name,
                                         logo = movieItem.logo,
                                         badge = movieItem.year?.toString() ?: (movieItem.group ?: "PELÍCULA"),
                                         theme = theme,
+                                        focusRequester = cardFocusRequester,
                                         onClick = {
+                                            homeViewModel.setCinemaBarReturnFocus(CinemaTab.MOVIES.key, itemKey)
                                             moviesViewModel.pendingSelectedMovie.value = movieItem
                                             onNavigate("movies")
                                         }
@@ -496,6 +552,7 @@ fun CinemaBarHomeScreen(
                             )
                         } else {
                             LazyRow(
+                                state = homeViewModel.cinemaBarFavoritesRowState,
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
@@ -503,12 +560,19 @@ fun CinemaBarHomeScreen(
                                 itemsIndexed(
                                     items = featuredFavoritesList,
                                     key = { index, fav -> "${fav.id}_${fav.url}_$index" }
-                                ) { _, fav ->
+                                ) { index, fav ->
+                                    val itemKey = "${fav.id}_${fav.url}_$index"
+                                    val cardFocusRequester = remember(itemKey) { FocusRequester() }
+                                    DisposableEffect(itemKey) {
+                                        itemFocusRequesters[itemKey] = cardFocusRequester
+                                        onDispose { itemFocusRequesters.remove(itemKey) }
+                                    }
                                     CinemaCard(
                                         title = fav.title,
                                         logo = fav.logo,
                                         badge = fav.type.uppercase(),
                                         theme = theme,
+                                        focusRequester = cardFocusRequester,
                                         onClick = {
                                             scope.launch {
                                                 homeViewModel.setResolvingMovie(true)
@@ -518,6 +582,7 @@ fun CinemaBarHomeScreen(
                                                             onPlay(res.url, res.title, res.type, res.drmScheme, res.drmLicenseUrl, res.headers)
                                                         }
                                                         is HomeViewModel.FavoriteResolution.OpenSeries -> {
+                                                            homeViewModel.setCinemaBarReturnFocus(CinemaTab.FAVORITES.key, itemKey)
                                                             seriesViewModel.pendingSelectedSeries.value = res.seriesItem
                                                             onNavigate("series")
                                                         }
@@ -662,6 +727,7 @@ private fun CinemaCard(
     logo: String?,
     badge: String,
     theme: AppThemeColors,
+    focusRequester: FocusRequester? = null,
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -678,6 +744,7 @@ private fun CinemaCard(
                 unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
                 focusedBorderColor = parseHexColor(theme.accent),
                 focusedBorderWidth = 1.5.dp,
+                focusRequester = focusRequester,
                 onFocusChange = { isFocused = it },
                 onClick = onClick
             )

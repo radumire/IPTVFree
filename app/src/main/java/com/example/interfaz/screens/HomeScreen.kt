@@ -53,9 +53,22 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val settingsObj by viewModel.settings.collectAsStateWithLifecycle()
     var selectedMovieItem by remember { mutableStateOf<IptvItem?>(null) }
+    var lastClickedNewestMovieKey by remember { mutableStateOf<String?>(null) }
+    var pendingRestoreNewestMovieKey by remember { mutableStateOf<String?>(null) }
+    val newestMovieFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val initialFocusRequester = rememberTvInitialFocusRequester()
+
+    LaunchedEffect(selectedMovieItem, pendingRestoreNewestMovieKey) {
+        val targetKey = pendingRestoreNewestMovieKey ?: return@LaunchedEffect
+        if (selectedMovieItem != null) return@LaunchedEffect
+        kotlinx.coroutines.delay(70L)
+        try {
+            newestMovieFocusRequesters[targetKey]?.requestFocus()
+        } catch (_: Exception) {}
+        pendingRestoreNewestMovieKey = null
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -160,7 +173,13 @@ fun HomeScreen(
                             itemsIndexed(
                                 newestMovies,
                                 key = { index, movie -> homeNewestMovieKey(index, movie) }
-                            ) { _, movie ->
+                            ) { index, movie ->
+                                val itemKey = homeNewestMovieKey(index, movie)
+                                val cardFocusRequester = remember(itemKey) { FocusRequester() }
+                                DisposableEffect(itemKey) {
+                                    newestMovieFocusRequesters[itemKey] = cardFocusRequester
+                                    onDispose { newestMovieFocusRequesters.remove(itemKey) }
+                                }
                                 var isFocused by remember { mutableStateOf(false) }
                                 Column(
                                     modifier = Modifier
@@ -169,8 +188,12 @@ fun HomeScreen(
                                             shape = RoundedCornerShape(8.dp),
                                             scaleFocused = 1.05f,
                                             elevationFocused = 4.dp,
+                                            focusRequester = cardFocusRequester,
                                             onFocusChange = { isFocused = it },
-                                            onClick = { selectedMovieItem = movie }
+                                            onClick = {
+                                                lastClickedNewestMovieKey = itemKey
+                                                selectedMovieItem = movie
+                                            }
                                         )
                                         .background(if (isFocused) TV_FOCUSED_BG else parseHexColor(theme.surface))
                                         .padding(6.dp),
@@ -502,7 +525,10 @@ fun HomeScreen(
                     }
                 }
             },
-            onDismiss = { selectedMovieItem = null },
+            onDismiss = {
+                selectedMovieItem = null
+                pendingRestoreNewestMovieKey = lastClickedNewestMovieKey
+            },
             theme = theme,
             activePlaylist = uiState.activePlaylist,
             onFetchDetails = { item -> viewModel.fetchXtreamMediaDetails(item, uiState.activePlaylist) },

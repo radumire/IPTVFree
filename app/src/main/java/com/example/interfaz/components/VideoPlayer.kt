@@ -43,10 +43,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.media3.common.MediaItem
@@ -144,6 +140,7 @@ fun VideoPlayer(
     subtitleBgSetting: Boolean = true,
     subtitleSizeSetting: String = "Normal",
     subtitleEnabledSetting: Boolean = false,
+    subtitleDialogueOnlySetting: Boolean = true,
     initialPositionSec: Long = 0L,
     drmScheme: String? = null,
     drmLicenseUrl: String? = null,
@@ -201,11 +198,18 @@ fun VideoPlayer(
     val activeCues by playerViewModel.activeSubtitleCues.collectAsStateWithLifecycle()
     val subtitleOffsetMs by playerViewModel.subtitleOffsetMs.collectAsStateWithLifecycle()
     val isSubtitleVisible by playerViewModel.isSubtitleVisible.collectAsStateWithLifecycle()
+    val subtitleDialogueOnly by playerViewModel.subtitleDialogueOnly.collectAsStateWithLifecycle()
+    val embeddedSubtitleText by playerViewModel.embeddedSubtitleText.collectAsStateWithLifecycle()
+    val embeddedHasBitmapCues by playerViewModel.embeddedHasBitmapCues.collectAsStateWithLifecycle()
     var currentSubtitleText by remember { mutableStateOf<String?>(null) }
     var selectedSubIdForTranslation by remember { mutableStateOf<String?>(null) }
     val subtitleNotificationMessage by playerViewModel.subtitleNotification.collectAsStateWithLifecycle()
     val isSubtitleTranslating by playerViewModel.isTranslatingSubtitle.collectAsStateWithLifecycle()
     var lastInteractionTimestamp by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(subtitleDialogueOnlySetting) {
+        playerViewModel.setSubtitleDialogueOnly(subtitleDialogueOnlySetting)
+    }
 
     LaunchedEffect(isPlaying, activeCues, subtitleOffsetMs, isSubtitleVisible) {
         if (!isSubtitleVisible || activeCues.isEmpty()) {
@@ -243,14 +247,30 @@ fun VideoPlayer(
         playerFocusRequester.requestFocus()
     }
 
-    LaunchedEffect(showControls, showChannelsOverlay, showSpeedMenu, showAspectMenu, lastInteractionTimestamp) {
+    LaunchedEffect(
+        showControls,
+        showChannelsOverlay,
+        showAudioDialog,
+        showSubtitlesDialog,
+        showDrmDialog,
+        showCastDialog,
+        showSpeedMenu,
+        showAspectMenu,
+        lastInteractionTimestamp
+    ) {
+        val hasActiveOverlay = showChannelsOverlay ||
+            showAudioDialog ||
+            showSubtitlesDialog ||
+            showDrmDialog ||
+            showCastDialog ||
+            showSpeedMenu ||
+            showAspectMenu
         if (showControls) {
-            if (!showChannelsOverlay && !showSpeedMenu && !showAspectMenu) {
+            if (!hasActiveOverlay) {
                 kotlinx.coroutines.delay(5000L)
                 showControls = false
             }
         } else {
-            showChannelsOverlay = false
             showSpeedMenu = false
             showAspectMenu = false
         }
@@ -272,19 +292,28 @@ fun VideoPlayer(
     BackHandler(enabled = true) {
         if (showChannelsOverlay) {
             showChannelsOverlay = false
+            lastInteractionTimestamp = System.currentTimeMillis()
             try {
                 channelsButtonFocusRequester.requestFocus()
             } catch (_: Exception) {}
         } else if (showAudioDialog) {
             showAudioDialog = false
+            lastInteractionTimestamp = System.currentTimeMillis()
         } else if (showSubtitlesDialog) {
             showSubtitlesDialog = false
+            lastInteractionTimestamp = System.currentTimeMillis()
         } else if (showDrmDialog) {
             showDrmDialog = false
+            lastInteractionTimestamp = System.currentTimeMillis()
         } else if (showCastDialog) {
             showCastDialog = false
+            lastInteractionTimestamp = System.currentTimeMillis()
         } else if (showSpeedMenu) {
             showSpeedMenu = false
+            lastInteractionTimestamp = System.currentTimeMillis()
+        } else if (showAspectMenu) {
+            showAspectMenu = false
+            lastInteractionTimestamp = System.currentTimeMillis()
         } else if (showControls) {
             showControls = false
         } else {
@@ -661,16 +690,27 @@ fun VideoPlayer(
                         keyCode == android.view.KeyEvent.KEYCODE_BACK ||
                         keyCode == android.view.KeyEvent.KEYCODE_ESCAPE
 
+                val hasAnyOverlayOpen = showChannelsOverlay ||
+                    showAudioDialog ||
+                    showSubtitlesDialog ||
+                    showDrmDialog ||
+                    showCastDialog ||
+                    showSpeedMenu ||
+                    showAspectMenu
+
                 if (isBackKey) {
+                    if (showSubtitlesDialog || showDrmDialog || showCastDialog) {
+                        return@onPreviewKeyEvent false
+                    }
                     if (keyEvent.type == KeyEventType.KeyUp) {
                         if (showChannelsOverlay) {
                             showChannelsOverlay = false
-                        } else if (showAudioDialog || showSubtitlesDialog || showDrmDialog || showCastDialog || showSpeedMenu) {
+                            lastInteractionTimestamp = System.currentTimeMillis()
+                        } else if (showAudioDialog || showSpeedMenu || showAspectMenu) {
                             showAudioDialog = false
-                            showSubtitlesDialog = false
-                            showDrmDialog = false
-                            showCastDialog = false
                             showSpeedMenu = false
+                            showAspectMenu = false
+                            lastInteractionTimestamp = System.currentTimeMillis()
                         } else if (showControls) {
                             showControls = false
                         } else {
@@ -681,7 +721,7 @@ fun VideoPlayer(
                     return@onPreviewKeyEvent true
                 }
 
-                if (!showControls) {
+                if (!showControls && !hasAnyOverlayOpen) {
                     if (keyEvent.type == KeyEventType.KeyDown) {
                         val isLive = mediaType == "live" || mediaType == "tv"
                         if (isSelectKey) {
@@ -864,6 +904,18 @@ fun VideoPlayer(
     ) {
         // Native Player View
         val hasExternalSubtitleActive = selectedExternalSubtitle != null || activeCues.isNotEmpty()
+        val useComposeForEmbeddedSubs = !hasExternalSubtitleActive && subtitleDialogueOnly && !embeddedHasBitmapCues
+        val hideNativeSubtitleView = hasExternalSubtitleActive || useComposeForEmbeddedSubs
+        val rawOverlaySubtitleText = when {
+            hasExternalSubtitleActive -> currentSubtitleText
+            useComposeForEmbeddedSubs -> embeddedSubtitleText
+            else -> null
+        }
+        val displaySubtitleText = if (subtitleDialogueOnly) {
+            com.example.motor.subtitles.SubtitleSyncUtils.filterDialogueOnlyText(rawOverlaySubtitleText)
+        } else {
+            rawOverlaySubtitleText
+        }
         AndroidView(
             factory = { ctx ->
                 (android.view.LayoutInflater.from(ctx).inflate(com.example.R.layout.player_view_texture, null) as PlayerView).apply {
@@ -875,7 +927,7 @@ fun VideoPlayer(
                     this.isFocusableInTouchMode = false
                     this.clipChildren = true
                     this.clipToPadding = true
-                    this.subtitleView?.visibility = if (hasExternalSubtitleActive) android.view.View.GONE else android.view.View.VISIBLE
+                    this.subtitleView?.visibility = if (hideNativeSubtitleView) android.view.View.GONE else android.view.View.VISIBLE
                     applySubtitleStyles(this, subtitleColorSetting, subtitleBgSetting, subtitleSizeSetting)
                     layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -887,7 +939,7 @@ fun VideoPlayer(
                 playerViewModel.attachPlayerView(playerView)
                 playerView.resizeMode = aspectResizeMode
                 playerView.keepScreenOn = true
-                playerView.subtitleView?.visibility = if (hasExternalSubtitleActive) android.view.View.GONE else android.view.View.VISIBLE
+                playerView.subtitleView?.visibility = if (hideNativeSubtitleView) android.view.View.GONE else android.view.View.VISIBLE
                 applySubtitleStyles(playerView, subtitleColorSetting, subtitleBgSetting, subtitleSizeSetting)
             },
             onRelease = { playerView ->
@@ -899,7 +951,7 @@ fun VideoPlayer(
         )
 
         // Seamless Compose Subtitle Overlay
-        if (!currentSubtitleText.isNullOrBlank() && !showSubtitlesDialog) {
+        if (!displaySubtitleText.isNullOrBlank() && !showSubtitlesDialog) {
             val subFgColor = when (subtitleColorSetting.lowercase()) {
                 "amarillo" -> Color(0xFFFFEB3B)
                 "verde" -> Color(0xFF4CAF50)
@@ -929,7 +981,7 @@ fun VideoPlayer(
                         .padding(horizontal = 14.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = currentSubtitleText!!,
+                        text = displaySubtitleText,
                         color = subFgColor,
                         fontSize = subFontSize,
                         fontWeight = FontWeight.SemiBold,
@@ -1192,7 +1244,16 @@ fun VideoPlayer(
                                             true
                                         }
                                         isSelect -> {
-                                            showChannelsOverlay = !showChannelsOverlay
+                                            val opening = !showChannelsOverlay
+                                            showChannelsOverlay = opening
+                                            if (opening) {
+                                                showAudioDialog = false
+                                                showSubtitlesDialog = false
+                                                showDrmDialog = false
+                                                showCastDialog = false
+                                                showSpeedMenu = false
+                                                showAspectMenu = false
+                                            }
                                             lastInteractionTimestamp = System.currentTimeMillis()
                                             true
                                         }
@@ -1221,7 +1282,16 @@ fun VideoPlayer(
                                 interactionSource = channelsInteractionSource,
                                 indication = ripple(bounded = true),
                                 onClick = {
-                                    showChannelsOverlay = !showChannelsOverlay
+                                    val opening = !showChannelsOverlay
+                                    showChannelsOverlay = opening
+                                    if (opening) {
+                                        showAudioDialog = false
+                                        showSubtitlesDialog = false
+                                        showDrmDialog = false
+                                        showCastDialog = false
+                                        showSpeedMenu = false
+                                        showAspectMenu = false
+                                    }
                                     lastInteractionTimestamp = System.currentTimeMillis()
                                 }
                             )
@@ -1511,6 +1581,13 @@ fun VideoPlayer(
                         TvPlayerIconButton(
                             onClick = {
                                 showAudioDialog = true
+                                showSubtitlesDialog = false
+                                showDrmDialog = false
+                                showCastDialog = false
+                                showChannelsOverlay = false
+                                showSpeedMenu = false
+                                showAspectMenu = false
+                                lastInteractionTimestamp = System.currentTimeMillis()
                             },
                             icon = Icons.Default.Language,
                             contentDescription = "Cambiar idioma de audio",
@@ -1523,6 +1600,13 @@ fun VideoPlayer(
                     TvPlayerIconButton(
                         onClick = {
                             showSubtitlesDialog = true
+                            showAudioDialog = false
+                            showDrmDialog = false
+                            showCastDialog = false
+                            showChannelsOverlay = false
+                            showSpeedMenu = false
+                            showAspectMenu = false
+                            lastInteractionTimestamp = System.currentTimeMillis()
                         },
                         icon = Icons.Default.ClosedCaption,
                         contentDescription = "Subtitle tracks",
@@ -1534,6 +1618,13 @@ fun VideoPlayer(
                     TvPlayerIconButton(
                         onClick = {
                             showDrmDialog = true
+                            showAudioDialog = false
+                            showSubtitlesDialog = false
+                            showCastDialog = false
+                            showChannelsOverlay = false
+                            showSpeedMenu = false
+                            showAspectMenu = false
+                            lastInteractionTimestamp = System.currentTimeMillis()
                         },
                         icon = Icons.Default.VpnKey,
                         contentDescription = "Configuración DRM (Widevine)",
@@ -1546,6 +1637,13 @@ fun VideoPlayer(
                     TvPlayerIconButton(
                         onClick = {
                             showCastDialog = true
+                            showAudioDialog = false
+                            showSubtitlesDialog = false
+                            showDrmDialog = false
+                            showChannelsOverlay = false
+                            showSpeedMenu = false
+                            showAspectMenu = false
+                            lastInteractionTimestamp = System.currentTimeMillis()
                         },
                         icon = Icons.Default.Cast,
                         contentDescription = "Transmitir a TV (Cast)",
@@ -1769,878 +1867,71 @@ fun VideoPlayer(
                     .fillMaxHeight()
             )
         }
-    }
 
-    // ─── AUDIO TRACK SELECTION & BOOST DIALOG ─────────────────────────────
-    AudioTrackDialog(
-        visible = showAudioDialog,
-        playerViewModel = playerViewModel,
-        onDismiss = { showAudioDialog = false }
-    )
-
-    // ─── SUBTITLES TRACK SELECTION DIALOG ────────────────────────────────────
-    SubtitlePickerDialog(
-        visible = showSubtitlesDialog,
-        playerViewModel = playerViewModel,
-        title = title,
-        mediaType = mediaType,
-        seriesTitle = seriesTitle,
-        season = season,
-        episode = episode,
-        src = src,
-        langSetting = langSetting,
-        headers = headers,
-        onDismiss = { showSubtitlesDialog = false },
-        onCloseControls = { showControls = false }
-    )
-
-    // ─── DRM CONFIGURATION DIALOG ───────────────────────────────────────
-    if (showDrmDialog) {
-        var tempLicenseUrl by remember { mutableStateOf(activeDrmLicenseUrl ?: "") }
-        
-        AlertDialog(
-            onDismissRequest = { showDrmDialog = false },
-            title = { Text("Configuración DRM Widevine", color = Color.White) },
-            containerColor = Color(0xFF1E1E28),
-            confirmButton = {
-                TvButton(
-                    onClick = {
-                        activeDrmLicenseUrl = tempLicenseUrl.trim().ifEmpty { null }
-                        showDrmDialog = false
-                    },
-                    containerColor = Color(0xFFB07FEE),
-                    shape = RoundedCornerShape(8.dp)
-                ) { isFocused ->
-                    Text("Aplicar y Reiniciar", color = if (isFocused) TV_FOCUSED_TEXT else Color.White, fontWeight = if (isFocused) FontWeight.ExtraBold else FontWeight.Bold)
-                }
+        // ─── OVERLAY LATERAL DE AUDIO MULTI-IDIOMA ─────────────────────────────
+        AudioTrackDialog(
+            visible = showAudioDialog,
+            playerViewModel = playerViewModel,
+            onDismiss = {
+                showAudioDialog = false
+                lastInteractionTimestamp = System.currentTimeMillis()
             },
-            dismissButton = {
-                TvButton(
-                    onClick = { showDrmDialog = false },
-                    containerColor = Color.White.copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                ) { isFocused ->
-                    Text("Cancelar", color = if (isFocused) TV_FOCUSED_TEXT else Color.White, fontWeight = if (isFocused) FontWeight.ExtraBold else FontWeight.Bold)
-                }
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "Soporte Nativo de DRM Widevine L3/L1. Introduce o modifica la dirección del servidor de licencias para desencriptar el stream protegido.",
-                        color = Color.LightGray,
-                        fontSize = 13.sp
-                    )
-                    
-                    Spacer(modifier = Modifier.height(6.dp))
-                    
-                    OutlinedTextField(
-                        value = tempLicenseUrl,
-                        onValueChange = { tempLicenseUrl = it },
-                        label = { Text("URL de Licencia (Widevine)", color = Color.Gray) },
-                        placeholder = { Text("https://lic.example.com/widevine", color = Color.DarkGray) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            focusedBorderColor = Color(0xFFB07FEE),
-                            unfocusedBorderColor = Color.Gray,
-                            focusedLabelColor = Color(0xFFB07FEE),
-                            unfocusedLabelColor = Color.Gray
-                        ),
-                        singleLine = false,
-                        maxLines = 4,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    
-                    if (tempLicenseUrl.isNotEmpty()) {
-                        Row(
-                            horizontalArrangement = Arrangement.End,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            TvButton(
-                                onClick = { tempLicenseUrl = "" },
-                                containerColor = Color(0xFFD32F2F).copy(alpha = 0.25f),
-                                shape = RoundedCornerShape(6.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) { isFocused ->
-                                Text("Limpiar URL", color = if (isFocused) TV_FOCUSED_TEXT else Color(0xFFFF8A80), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
         )
-    }
 
-    // ─── TRANSMISIÓN A TV / CHROMCAST DIALOG ────────────────────────────────
-    if (showCastDialog) {
-        val context = LocalContext.current
-        val castManager = remember { com.example.cast.TvCastManager.getInstance() }
-        val discoveredDevices by castManager.discoveredDevices.collectAsStateWithLifecycle()
-        val savedDevices by castManager.savedDevices.collectAsStateWithLifecycle()
-        val isCasting by castManager.isCasting.collectAsStateWithLifecycle()
-        val currentCastingDevice by castManager.currentCastingDevice.collectAsStateWithLifecycle()
-        val isScanning by castManager.isScanning.collectAsStateWithLifecycle()
-        val scope = rememberCoroutineScope()
-        var connectingDeviceId by remember { mutableStateOf<String?>(null) }
-        var showManualIpInput by remember { mutableStateOf(false) }
-        var manualIpText by remember { mutableStateOf("") }
-        var rememberThisIp by remember { mutableStateOf(true) }
-        var isConnectingDirectIp by remember { mutableStateOf(false) }
+        // ─── OVERLAY LATERAL DE SUBTÍTULOS ────────────────────────────────────
+        SubtitlePickerDialog(
+            visible = showSubtitlesDialog,
+            playerViewModel = playerViewModel,
+            title = title,
+            mediaType = mediaType,
+            seriesTitle = seriesTitle,
+            season = season,
+            episode = episode,
+            src = src,
+            langSetting = langSetting,
+            headers = headers,
+            onDismiss = {
+                showSubtitlesDialog = false
+                lastInteractionTimestamp = System.currentTimeMillis()
+            },
+            onCloseControls = { showControls = false },
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+        )
 
-        DisposableEffect(Unit) {
-            castManager.startDiscovery(context)
-            onDispose {
-                castManager.stopDiscovery()
-            }
-        }
+        // ─── OVERLAY LATERAL DE CONFIGURACIÓN DRM ─────────────────────────────
+        PlayerDrmOverlay(
+            visible = showDrmDialog,
+            activeDrmLicenseUrl = activeDrmLicenseUrl,
+            onApplyLicenseUrl = { newUrl -> activeDrmLicenseUrl = newUrl },
+            onDismiss = {
+                showDrmDialog = false
+                lastInteractionTimestamp = System.currentTimeMillis()
+            },
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+        )
 
-        val castTitle = when (langSetting) {
-            "ro" -> "Transmitere Chromecast / TV"
-            "en" -> "Cast to Chromecast / TV"
-            else -> "Transmitir a Chromecast / TV"
-        }
-        val closeBtn = when (langSetting) {
-            "ro" -> "Închide"
-            "en" -> "Close"
-            else -> "Cerrar"
-        }
-
-        AlertDialog(
-            onDismissRequest = {
-                castManager.stopDiscovery()
+        // ─── OVERLAY LATERAL DE TRANSMISIÓN A TV / CHROMECAST ─────────────────
+        PlayerCastOverlay(
+            visible = showCastDialog,
+            src = src,
+            title = title,
+            mediaType = mediaType,
+            langSetting = langSetting,
+            headers = headers,
+            onDismiss = {
                 showCastDialog = false
+                lastInteractionTimestamp = System.currentTimeMillis()
             },
-            title = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Cast,
-                            contentDescription = "Cast",
-                            tint = Color(0xFFB07FEE),
-                            modifier = Modifier.size(26.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(castTitle, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = {
-                                castManager.stopDiscovery()
-                                castManager.startDiscovery(context)
-                            },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Re-escanear",
-                                tint = Color(0xFFB07FEE),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        if (isScanning) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            CircularProgressIndicator(
-                                color = Color(0xFFB07FEE),
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            },
-            containerColor = Color(0xFF1E1E28),
-            confirmButton = {
-                TvButton(
-                    onClick = {
-                        castManager.stopDiscovery()
-                        showCastDialog = false
-                    },
-                    containerColor = Color.White.copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                ) { isFocused ->
-                    Text(closeBtn, color = if (isFocused) TV_FOCUSED_TEXT else Color.White, fontWeight = if (isFocused) FontWeight.ExtraBold else FontWeight.Bold)
-                }
-            },
-            text = {
-                val allDevices = remember(discoveredDevices, savedDevices) {
-                    val list = mutableListOf<com.example.cast.TvCastDevice>()
-                    // Add saved devices first
-                    savedDevices.forEach { dev ->
-                        list.add(dev.copy(isSaved = true))
-                    }
-                    // Add discovered devices that are not already in list
-                    discoveredDevices.forEach { dev ->
-                        val alreadyIn = list.any { it.id == dev.id || (!dev.ipAddress.isNullOrBlank() && it.ipAddress == dev.ipAddress) }
-                        if (!alreadyIn) {
-                            list.add(dev)
-                        }
-                    }
-                    list
-                }
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // ─── SESIÓN ACTIVA DE TRANSMISIÓN ──────────────────────────
-                    if (isCasting && currentCastingDevice != null) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF1B3B24)),
-                            shape = RoundedCornerShape(10.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF4CAF50))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                    Icon(
-                                        imageVector = Icons.Default.CastConnected,
-                                        contentDescription = null,
-                                        tint = Color(0xFF4CAF50),
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column {
-                                        Text(
-                                            text = if (langSetting == "es") "Transmitiendo en tu TV:" else "Casting to:",
-                                            color = Color(0xFFA5D6A7),
-                                            fontSize = 11.sp
-                                        )
-                                        Text(
-                                            text = currentCastingDevice?.name ?: "Smart TV",
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp
-                                        )
-                                    }
-                                }
-                                Button(
-                                    onClick = {
-                                        castManager.stopCasting()
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            if (langSetting == "es") "Transmisión detenida" else "Casting stopped",
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935)),
-                                    shape = RoundedCornerShape(6.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Text(
-                                        text = if (langSetting == "es") "Detener" else "Stop",
-                                        color = Color.White,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // ─── ADAPTIVE LAYOUT (2 COLUMNS IN LANDSCAPE, 1 COLUMN IN PORTRAIT) ───
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        val isLandscapeWide = maxWidth > 460.dp
-
-                        if (isLandscapeWide) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                // ─── COLUMNA IZQUIERDA: LISTA DE DISPOSITIVOS DETECTADOS ───
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1.15f)
-                                        .heightIn(max = 240.dp)
-                                        .verticalScroll(rememberScrollState()),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = if (langSetting == "es")
-                                            "📺 Dispositivos en red local (${allDevices.size}):"
-                                        else if (langSetting == "ro")
-                                            "📺 Dispozitive în rețea (${allDevices.size}):"
-                                        else
-                                            "📺 Devices on local network (${allDevices.size}):",
-                                        color = Color(0xFFE0E0E0),
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
-                                    )
-
-                                    if (allDevices.isEmpty()) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(130.dp)
-                                                .background(Color(0xFF282835), RoundedCornerShape(10.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.Center,
-                                                modifier = Modifier.padding(12.dp)
-                                            ) {
-                                                if (isScanning) {
-                                                    CircularProgressIndicator(
-                                                        color = Color(0xFFB07FEE),
-                                                        strokeWidth = 2.5.dp,
-                                                        modifier = Modifier.size(24.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.height(8.dp))
-                                                    Text(
-                                                        text = if (langSetting == "es")
-                                                            "Buscando Chromecast, Android TV y Smart TV..."
-                                                        else if (langSetting == "ro")
-                                                            "Căutare Chromecast, Android TV și Smart TV..."
-                                                        else
-                                                            "Scanning for Chromecast, Android TV & Smart TV...",
-                                                        color = Color.LightGray,
-                                                        fontSize = 11.sp,
-                                                        textAlign = TextAlign.Center
-                                                    )
-                                                } else {
-                                                    Text(
-                                                        text = if (langSetting == "es")
-                                                            "No se detectaron dispositivos automáticamente.\nPuedes conectar directamente por IP a la derecha."
-                                                        else if (langSetting == "ro")
-                                                            "Nu s-au detectat dispozitive automat.\nPuteți conecta direct prin IP în dreapta."
-                                                        else
-                                                            "No devices found automatically.\nYou can connect directly via IP on the right.",
-                                                        color = Color.LightGray,
-                                                        fontSize = 11.sp,
-                                                        textAlign = TextAlign.Center
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        allDevices.forEach { dev ->
-                                            val isConnectingThis = connectingDeviceId == dev.id
-                                            Card(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .tvClickable(
-                                                        enabled = connectingDeviceId == null && !isConnectingDirectIp,
-                                                        shape = RoundedCornerShape(10.dp)
-                                                    ) {
-                                                        connectingDeviceId = dev.id
-                                                        android.widget.Toast.makeText(
-                                                            context,
-                                                            if (langSetting == "es") "Conectando con ${dev.name}..." else "Connecting to ${dev.name}...",
-                                                            android.widget.Toast.LENGTH_SHORT
-                                                        ).show()
-                                                        scope.launch {
-                                                            val ok = castManager.castToDevice(context, dev, src, title, headers, mediaType)
-                                                            connectingDeviceId = null
-                                                            if (ok) {
-                                                                android.widget.Toast.makeText(
-                                                                    context,
-                                                                    if (langSetting == "es") "Transmitiendo a ${dev.name}" else "Streaming to ${dev.name}",
-                                                                    android.widget.Toast.LENGTH_LONG
-                                                                ).show()
-                                                                showCastDialog = false
-                                                            } else {
-                                                                android.widget.Toast.makeText(
-                                                                    context,
-                                                                    if (langSetting == "es") "No se pudo conectar a ${dev.name}. Verifica que la TV esté encendida."
-                                                                    else "Could not connect to ${dev.name}. Check TV status.",
-                                                                    android.widget.Toast.LENGTH_LONG
-                                                                ).show()
-                                                            }
-                                                        }
-                                                    },
-                                                colors = CardDefaults.cardColors(
-                                                    containerColor = if (isConnectingThis) Color(0xFF38384A) else if (dev.isSaved) Color(0xFF2E2344) else Color(0xFF282835)
-                                                ),
-                                                shape = RoundedCornerShape(10.dp),
-                                                border = androidx.compose.foundation.BorderStroke(
-                                                    1.dp,
-                                                    if (dev.isSaved) Color(0xFFFFD54F).copy(alpha = 0.6f) else Color(0xFFB07FEE).copy(alpha = 0.3f)
-                                                )
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(10.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Icon(
-                                                        imageVector = when (dev.type) {
-                                                            com.example.cast.TvCastType.CHROMECAST -> Icons.Default.CastConnected
-                                                            else -> Icons.Default.Tv
-                                                        },
-                                                        contentDescription = null,
-                                                        tint = if (dev.type == com.example.cast.TvCastType.DLNA_TV) Color(0xFF00E676) else if (dev.isSaved) Color(0xFFFFD54F) else Color(0xFFB07FEE),
-                                                        modifier = Modifier.size(24.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(10.dp))
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                                            Text(dev.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                                            if (dev.isSaved) {
-                                                                Spacer(modifier = Modifier.width(4.dp))
-                                                                Text("⭐", fontSize = 10.sp)
-                                                            }
-                                                        }
-                                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                                            Surface(
-                                                                shape = RoundedCornerShape(4.dp),
-                                                                color = if (dev.type == com.example.cast.TvCastType.DLNA_TV) Color(0xFF1B5E20) else Color(0xFF0D47A1),
-                                                                modifier = Modifier.padding(top = 2.dp, end = 6.dp)
-                                                            ) {
-                                                                Text(
-                                                                    text = if (dev.type == com.example.cast.TvCastType.DLNA_TV) "DLNA TV" else "Cast",
-                                                                    color = Color.White,
-                                                                    fontSize = 9.sp,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                                                )
-                                                            }
-                                                            Text(
-                                                                text = dev.ipAddress ?: "Wi-Fi",
-                                                                color = Color.LightGray,
-                                                                fontSize = 10.sp
-                                                            )
-                                                        }
-                                                    }
-                                                    if (isConnectingThis) {
-                                                        CircularProgressIndicator(
-                                                            color = Color(0xFF4CAF50),
-                                                            strokeWidth = 2.dp,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                    } else {
-                                                        // Explicit DLNA button if device has IP
-                                                        if (!dev.ipAddress.isNullOrBlank() && dev.type != com.example.cast.TvCastType.DLNA_TV) {
-                                                            Button(
-                                                                onClick = {
-                                                                    connectingDeviceId = dev.id
-                                                                    scope.launch {
-                                                                        val ok = castManager.castToDevice(context, dev, src, title, headers, mediaType, forceDlna = true)
-                                                                        connectingDeviceId = null
-                                                                        if (ok) {
-                                                                            android.widget.Toast.makeText(context, "Transmitiendo vía DLNA a ${dev.name}", android.widget.Toast.LENGTH_SHORT).show()
-                                                                            showCastDialog = false
-                                                                        } else {
-                                                                            android.widget.Toast.makeText(context, "No se detectó receptor DLNA en ${dev.name}. Toca la tarjeta para conectar por Google Cast.", android.widget.Toast.LENGTH_LONG).show()
-                                                                        }
-                                                                    }
-                                                                },
-                                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C4DFF).copy(alpha = 0.8f)),
-                                                                shape = RoundedCornerShape(6.dp),
-                                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                                                modifier = Modifier.padding(end = 6.dp)
-                                                            ) {
-                                                                Text("DLNA", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                                            }
-                                                        }
-                                                        Icon(
-                                                            imageVector = Icons.Default.PlayArrow,
-                                                            contentDescription = "Transmitir",
-                                                            tint = if (dev.type == com.example.cast.TvCastType.DLNA_TV) Color(0xFF00E676) else Color(0xFF4CAF50),
-                                                            modifier = Modifier.size(22.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // ─── COLUMNA DERECHA: CONECTAR POR IP DIRECTA Y VLC ───
-                                Column(
-                                    modifier = Modifier
-                                        .weight(0.95f)
-                                        .heightIn(max = 240.dp)
-                                        .verticalScroll(rememberScrollState()),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = Color(0xFF22283A)),
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF64B5F6).copy(alpha = 0.4f))
-                                    ) {
-                                        Column(modifier = Modifier.padding(10.dp)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(imageVector = Icons.Default.Router, contentDescription = null, tint = Color(0xFF64B5F6), modifier = Modifier.size(18.dp))
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = if (langSetting == "es") "Conectar por IP Directa" else "Direct IP Connection",
-                                                    color = Color.White,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 12.sp
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            OutlinedTextField(
-                                                value = manualIpText,
-                                                onValueChange = { manualIpText = it.trim() },
-                                                modifier = Modifier.fillMaxWidth(),
-                                                placeholder = { Text("Ej. 192.168.1.150", fontSize = 11.sp, color = Color.Gray) },
-                                                singleLine = true,
-                                                colors = OutlinedTextFieldDefaults.colors(
-                                                    focusedTextColor = Color.White,
-                                                    unfocusedTextColor = Color.White,
-                                                    focusedBorderColor = Color(0xFF64B5F6),
-                                                    unfocusedBorderColor = Color.Gray
-                                                )
-                                            )
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Checkbox(
-                                                    checked = rememberThisIp,
-                                                    onCheckedChange = { rememberThisIp = it },
-                                                    colors = CheckboxDefaults.colors(checkedColor = Color(0xFF64B5F6))
-                                                )
-                                                Text(
-                                                    text = if (langSetting == "es") "Recordar TV" else "Remember TV",
-                                                    color = Color.White,
-                                                    fontSize = 11.sp
-                                                )
-                                            }
-                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                // Botón DLNA nativo (Shield, Smart TV)
-                                                Button(
-                                                    onClick = {
-                                                        if (manualIpText.isNotBlank()) {
-                                                            isConnectingDirectIp = true
-                                                            android.widget.Toast.makeText(
-                                                                context,
-                                                                if (langSetting == "es") "Conectando por DLNA a $manualIpText..." else "Connecting via DLNA to $manualIpText...",
-                                                                android.widget.Toast.LENGTH_SHORT
-                                                            ).show()
-                                                            scope.launch {
-                                                                val ok = castManager.castToDirectIp(
-                                                                    context = context,
-                                                                    ipAddress = manualIpText,
-                                                                    videoUrl = src,
-                                                                    title = title,
-                                                                    headers = headers,
-                                                                    saveDevice = rememberThisIp,
-                                                                    mediaType = mediaType,
-                                                                    preferDlna = true
-                                                                )
-                                                                isConnectingDirectIp = false
-                                                                if (ok) {
-                                                                    android.widget.Toast.makeText(
-                                                                        context,
-                                                                        if (langSetting == "es") "Transmitiendo vía DLNA a $manualIpText" else "Streaming via DLNA to $manualIpText",
-                                                                        android.widget.Toast.LENGTH_LONG
-                                                                    ).show()
-                                                                    showCastDialog = false
-                                                                } else {
-                                                                    android.widget.Toast.makeText(
-                                                                        context,
-                                                                        if (langSetting == "es") "No se detectó receptor DLNA en $manualIpText. Si es Android TV o Nvidia Shield, pulsa 'Transmitir por Chromecast'."
-                                                                        else "No DLNA service found on $manualIpText. If it's an Android TV, use 'Stream via Chromecast'.",
-                                                                        android.widget.Toast.LENGTH_LONG
-                                                                    ).show()
-                                                                }
-                                                            }
-                                                        }
-                                                    },
-                                                    enabled = manualIpText.isNotBlank() && !isConnectingDirectIp,
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C4DFF)),
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    contentPadding = PaddingValues(vertical = 6.dp)
-                                                ) {
-                                                    Icon(imageVector = Icons.Default.Tv, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                    Text(
-                                                        text = if (langSetting == "es") "Transmitir por DLNA" else "Stream via DLNA",
-                                                        color = Color.White,
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                }
-
-                                                // Botón Google Cast
-                                                Button(
-                                                    onClick = {
-                                                        if (manualIpText.isNotBlank()) {
-                                                            isConnectingDirectIp = true
-                                                            android.widget.Toast.makeText(
-                                                                context,
-                                                                if (langSetting == "es") "Conectando por Cast a $manualIpText..." else "Connecting via Cast to $manualIpText...",
-                                                                android.widget.Toast.LENGTH_SHORT
-                                                            ).show()
-                                                            scope.launch {
-                                                                val ok = castManager.castToDirectIp(
-                                                                    context = context,
-                                                                    ipAddress = manualIpText,
-                                                                    videoUrl = src,
-                                                                    title = title,
-                                                                    headers = headers,
-                                                                    saveDevice = rememberThisIp,
-                                                                    mediaType = mediaType,
-                                                                    preferDlna = false
-                                                                )
-                                                                isConnectingDirectIp = false
-                                                                if (ok) {
-                                                                    android.widget.Toast.makeText(
-                                                                        context,
-                                                                        if (langSetting == "es") "Transmitiendo por Cast a $manualIpText" else "Streaming to $manualIpText",
-                                                                        android.widget.Toast.LENGTH_LONG
-                                                                    ).show()
-                                                                    showCastDialog = false
-                                                                } else {
-                                                                    android.widget.Toast.makeText(
-                                                                        context,
-                                                                        if (langSetting == "es") "No se pudo conectar por Cast a $manualIpText."
-                                                                        else "Could not connect to $manualIpText.",
-                                                                        android.widget.Toast.LENGTH_LONG
-                                                                    ).show()
-                                                                }
-                                                            }
-                                                        }
-                                                    },
-                                                    enabled = manualIpText.isNotBlank() && !isConnectingDirectIp,
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1976D2)),
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    contentPadding = PaddingValues(vertical = 6.dp)
-                                                ) {
-                                                    Icon(imageVector = Icons.Default.Cast, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                    Text(
-                                                        text = if (langSetting == "es") "Transmitir por Chromecast" else "Stream via Chromecast",
-                                                        color = Color.White,
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            // ─── MODO VERTICAL / PANTALLA ESTRECHA ───
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 420.dp)
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = if (langSetting == "es")
-                                        "Dispositivos detectados en red local:"
-                                    else
-                                        "Detected devices on local network:",
-                                    color = Color.LightGray,
-                                    fontSize = 12.sp
-                                )
-
-                                if (allDevices.isEmpty()) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(80.dp)
-                                            .background(Color(0xFF282835), RoundedCornerShape(10.dp)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (isScanning) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                CircularProgressIndicator(color = Color(0xFFB07FEE), strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("Buscando TV en la red...", color = Color.LightGray, fontSize = 11.sp)
-                                            }
-                                        } else {
-                                            Text("No se detectaron dispositivos automáticamente.", color = Color.LightGray, fontSize = 11.sp)
-                                        }
-                                    }
-                                } else {
-                                    allDevices.forEach { dev ->
-                                        val isConnectingThis = connectingDeviceId == dev.id
-                                        Card(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .tvClickable(shape = RoundedCornerShape(10.dp)) {
-                                                    connectingDeviceId = dev.id
-                                                    scope.launch {
-                                                        val ok = castManager.castToDevice(context, dev, src, title, headers, mediaType)
-                                                        connectingDeviceId = null
-                                                        if (ok) showCastDialog = false
-                                                    }
-                                                },
-                                            colors = CardDefaults.cardColors(containerColor = if (dev.isSaved) Color(0xFF2E2344) else Color(0xFF282835)),
-                                            shape = RoundedCornerShape(10.dp)
-                                        ) {
-                                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = if (dev.type == com.example.cast.TvCastType.CHROMECAST) Icons.Default.CastConnected else Icons.Default.Tv,
-                                                    contentDescription = null,
-                                                    tint = if (dev.type == com.example.cast.TvCastType.DLNA_TV) Color(0xFF00E676) else Color(0xFFB07FEE),
-                                                    modifier = Modifier.size(22.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(10.dp))
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(dev.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        Surface(
-                                                            shape = RoundedCornerShape(4.dp),
-                                                            color = if (dev.type == com.example.cast.TvCastType.DLNA_TV) Color(0xFF1B5E20) else Color(0xFF0D47A1),
-                                                            modifier = Modifier.padding(top = 2.dp, end = 6.dp)
-                                                        ) {
-                                                            Text(
-                                                                text = if (dev.type == com.example.cast.TvCastType.DLNA_TV) "DLNA" else "Cast",
-                                                                color = Color.White,
-                                                                fontSize = 9.sp,
-                                                                fontWeight = FontWeight.Bold,
-                                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                                            )
-                                                        }
-                                                        Text(dev.ipAddress ?: "Wi-Fi", color = Color.LightGray, fontSize = 10.sp)
-                                                    }
-                                                }
-                                                if (isConnectingThis) {
-                                                    CircularProgressIndicator(color = Color(0xFF4CAF50), strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                                                } else {
-                                                    if (!dev.ipAddress.isNullOrBlank() && dev.type != com.example.cast.TvCastType.DLNA_TV) {
-                                                        Button(
-                                                            onClick = {
-                                                                connectingDeviceId = dev.id
-                                                                scope.launch {
-                                                                    val ok = castManager.castToDevice(context, dev, src, title, headers, mediaType, forceDlna = true)
-                                                                    connectingDeviceId = null
-                                                                    if (ok) {
-                                                                        android.widget.Toast.makeText(context, "Transmitiendo vía DLNA a ${dev.name}", android.widget.Toast.LENGTH_SHORT).show()
-                                                                        showCastDialog = false
-                                                                    } else {
-                                                                        android.widget.Toast.makeText(context, "No se detectó receptor DLNA en ${dev.name}. Toca la tarjeta para conectar por Google Cast.", android.widget.Toast.LENGTH_LONG).show()
-                                                                    }
-                                                                }
-                                                            },
-                                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C4DFF).copy(alpha = 0.8f)),
-                                                            shape = RoundedCornerShape(6.dp),
-                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                                            modifier = Modifier.padding(end = 6.dp)
-                                                        ) {
-                                                            Text("DLNA", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                                        }
-                                                    }
-                                                    Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null, tint = Color(0xFF4CAF50), modifier = Modifier.size(20.dp))
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Manual IP card in portrait
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF22283A)),
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        Text("Conectar por IP Directa", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        OutlinedTextField(
-                                            value = manualIpText,
-                                            onValueChange = { manualIpText = it.trim() },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            label = { Text("IP de tu TV (ej. 192.168.1.150)", fontSize = 11.sp) },
-                                            singleLine = true
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Button(
-                                                onClick = {
-                                                    if (manualIpText.isNotBlank()) {
-                                                        isConnectingDirectIp = true
-                                                        android.widget.Toast.makeText(
-                                                            context,
-                                                            if (langSetting == "es") "Conectando por DLNA a $manualIpText..." else "Connecting via DLNA to $manualIpText...",
-                                                            android.widget.Toast.LENGTH_SHORT
-                                                        ).show()
-                                                        scope.launch {
-                                                            val ok = castManager.castToDirectIp(context, manualIpText, src, title, headers, rememberThisIp, mediaType, preferDlna = true)
-                                                            isConnectingDirectIp = false
-                                                            if (ok) {
-                                                                android.widget.Toast.makeText(
-                                                                    context,
-                                                                    if (langSetting == "es") "Transmitiendo vía DLNA a $manualIpText" else "Streaming via DLNA to $manualIpText",
-                                                                    android.widget.Toast.LENGTH_LONG
-                                                                ).show()
-                                                                showCastDialog = false
-                                                            } else {
-                                                                android.widget.Toast.makeText(
-                                                                    context,
-                                                                    if (langSetting == "es") "No se detectó receptor DLNA en $manualIpText. Si es Android TV o Nvidia Shield, pulsa 'Transmitir por Chromecast'."
-                                                                    else "No DLNA service found on $manualIpText. If it's an Android TV, use 'Stream via Chromecast'.",
-                                                                    android.widget.Toast.LENGTH_LONG
-                                                                ).show()
-                                                            }
-                                                        }
-                                                    }
-                                                },
-                                                modifier = Modifier.fillMaxWidth(),
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C4DFF)),
-                                                shape = RoundedCornerShape(6.dp)
-                                            ) {
-                                                Icon(imageVector = Icons.Default.Tv, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text("Transmitir por DLNA", fontWeight = FontWeight.Bold)
-                                            }
-                                            Button(
-                                                onClick = {
-                                                    if (manualIpText.isNotBlank()) {
-                                                        isConnectingDirectIp = true
-                                                        android.widget.Toast.makeText(
-                                                            context,
-                                                            if (langSetting == "es") "Conectando por Cast a $manualIpText..." else "Connecting via Cast to $manualIpText...",
-                                                            android.widget.Toast.LENGTH_SHORT
-                                                        ).show()
-                                                        scope.launch {
-                                                            val ok = castManager.castToDirectIp(context, manualIpText, src, title, headers, rememberThisIp, mediaType, preferDlna = false)
-                                                            isConnectingDirectIp = false
-                                                            if (ok) {
-                                                                android.widget.Toast.makeText(
-                                                                    context,
-                                                                    if (langSetting == "es") "Transmitiendo por Cast a $manualIpText" else "Streaming to $manualIpText",
-                                                                    android.widget.Toast.LENGTH_LONG
-                                                                ).show()
-                                                                showCastDialog = false
-                                                            } else {
-                                                                android.widget.Toast.makeText(
-                                                                    context,
-                                                                    if (langSetting == "es") "No se pudo conectar por Cast a $manualIpText. Comprueba la IP y que la TV esté encendida."
-                                                                    else "Could not connect to $manualIpText. Check TV power and IP.",
-                                                                    android.widget.Toast.LENGTH_LONG
-                                                                ).show()
-                                                            }
-                                                        }
-                                                    }
-                                                },
-                                                modifier = Modifier.fillMaxWidth(),
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1976D2)),
-                                                shape = RoundedCornerShape(6.dp)
-                                            ) {
-                                                Icon(imageVector = Icons.Default.Cast, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text("Transmitir por Chromecast", fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
         )
     }
 }

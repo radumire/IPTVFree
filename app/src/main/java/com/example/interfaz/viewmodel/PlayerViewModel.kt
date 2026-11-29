@@ -9,6 +9,7 @@ import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.text.CueGroup
 import androidx.media3.ui.PlayerView
 import com.example.interfaz.state.PlayerState
 import com.example.motor.db.AppDatabase
@@ -96,6 +97,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _isSubtitleVisible = MutableStateFlow(true)
     val isSubtitleVisible: StateFlow<Boolean> = _isSubtitleVisible.asStateFlow()
+
+    private val _subtitleDialogueOnly = MutableStateFlow(sessionRepo.settings.value.subtitleDialogueOnly)
+    val subtitleDialogueOnly: StateFlow<Boolean> = _subtitleDialogueOnly.asStateFlow()
+
+    private val _embeddedSubtitleText = MutableStateFlow<String?>(null)
+    val embeddedSubtitleText: StateFlow<String?> = _embeddedSubtitleText.asStateFlow()
+
+    private val _embeddedHasBitmapCues = MutableStateFlow(false)
+    val embeddedHasBitmapCues: StateFlow<Boolean> = _embeddedHasBitmapCues.asStateFlow()
 
     // Listener reference to avoid duplicate attachments on shared player
     private var attachedPlayerListener: Player.Listener? = null
@@ -207,6 +217,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun resetSubtitleOffset() {
         setSubtitleOffset(0L)
+    }
+
+    fun setSubtitleDialogueOnly(enabled: Boolean) {
+        _subtitleDialogueOnly.value = enabled
+    }
+
+    fun toggleSubtitleDialogueOnlyPersistent() {
+        val newValue = !_subtitleDialogueOnly.value
+        _subtitleDialogueOnly.value = newValue
+        viewModelScope.launch {
+            sessionRepo.updateCurrentProfile { profile ->
+                val currentSettings = com.example.motor.config.JsonUtils.settingsFromJson(profile.settingsJson)
+                val updatedSettings = currentSettings.copy(subtitleDialogueOnly = newValue)
+                profile.copy(settingsJson = com.example.motor.config.JsonUtils.settingsToJson(updatedSettings))
+            }
+        }
     }
 
     fun pause() {
@@ -342,7 +368,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     // ─── TRACK SELECTION & MANAGEMENT ─────────────────────────────────────────────
 
+    @androidx.annotation.VisibleForTesting
+    internal var testTrackOptionsOverride: Pair<List<TrackOption>, List<TrackOption>>? = null
+
     fun getTrackOptions(trackType: Int, player: Player? = null): List<TrackOption> {
+        testTrackOptionsOverride?.let { (audio, subs) ->
+            return when (trackType) {
+                C.TRACK_TYPE_AUDIO -> audio
+                C.TRACK_TYPE_TEXT -> subs
+                else -> emptyList()
+            }
+        }
         return try {
             PlayerRepository.getTrackOptions(trackType)
         } catch (e: Exception) {
@@ -368,10 +404,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         try {
-            val audio = PlayerRepository.getTrackOptions(C.TRACK_TYPE_AUDIO)
-            val subs = PlayerRepository.getTrackOptions(C.TRACK_TYPE_TEXT)
+            val audio = testTrackOptionsOverride?.first ?: PlayerRepository.getTrackOptions(C.TRACK_TYPE_AUDIO)
+            val subs = testTrackOptionsOverride?.second ?: PlayerRepository.getTrackOptions(C.TRACK_TYPE_TEXT)
             _audioTracks.value = audio
             _subtitleTracks.value = subs
+            if (PlayerRepository.isSelectedTextTrackBitmap()) {
+                _embeddedHasBitmapCues.value = true
+            }
             _uiState.update {
                 it.copy(
                     audioTracks = audio.map { track -> track.name },
@@ -397,9 +436,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             cancelPendingExternalSubtitleWork()
             _selectedExternalSubtitle.value = null
             _activeSubtitleCues.value = emptyList()
+            _embeddedSubtitleText.value = null
+            _embeddedHasBitmapCues.value = false
             if (track.isNone || track.groupIndex >= 0) {
                 PlayerRepository.selectTrack(track)
                 refreshTracks()
+                PlayerRepository.getCurrentCueGroup()?.let { applyEmbeddedCueGroup(it) }
             } else {
                 val subs = PlayerRepository.getTrackOptions(C.TRACK_TYPE_TEXT)
                 val match = subs.find {
@@ -410,6 +452,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 if (match != null && match.groupIndex >= 0) {
                     PlayerRepository.selectTrack(match)
                     refreshTracks()
+                    PlayerRepository.getCurrentCueGroup()?.let { applyEmbeddedCueGroup(it) }
                 } else {
                     Log.w("SUBTITLE_TRACKS", "SUBTITLE_TRACK_NOT_FOUND id=${track.id}")
                 }
@@ -633,6 +676,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         cancelPendingExternalSubtitleWork()
         _selectedExternalSubtitle.value = null
         _activeSubtitleCues.value = emptyList()
+        _embeddedSubtitleText.value = null
+        _embeddedHasBitmapCues.value = false
     }
 
     fun clearSelectedExternalSubtitle() {
@@ -650,6 +695,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _isSearchingSubtitles.value = false
         _selectedExternalSubtitle.value = null
         _activeSubtitleCues.value = emptyList()
+        _embeddedSubtitleText.value = null
+        _embeddedHasBitmapCues.value = false
     }
 
     fun translateSubtitle(sub: ExternalSubtitle, targetLang: String = "ro") {
@@ -797,6 +844,23 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    internal fun applyEmbeddedCueGroup(cueGroup: CueGroup, isBitmapTrackSelected: Boolean = PlayerRepository.isSelectedTextTrackBitmap()) {
+        val cues = cueGroup.cues
+        if (cues.isNullOrEmpty()) {
+            _embeddedSubtitleText.value = null
+            _embeddedHasBitmapCues.value = isBitmapTrackSelected
+            return
+        }
+        val hasBitmapOnly = cues.any { it.bitmap != null && it.text.isNullOrBlank() }
+        _embeddedHasBitmapCues.value = hasBitmapOnly || isBitmapTrackSelected
+        val combined = cues.mapNotNull { it.text?.toString()?.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .joinToString("\n")
+            .ifEmpty { null }
+        _embeddedSubtitleText.value = combined
+    }
+
     private fun setupPlayerListener() {
         if (attachedPlayerListener != null) return
         val listener = object : Player.Listener {
@@ -814,6 +878,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
             override fun onTracksChanged(tracks: Tracks) {
                 refreshTracks()
+            }
+
+            override fun onCues(cueGroup: CueGroup) {
+                applyEmbeddedCueGroup(cueGroup)
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -847,6 +915,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
         attachedPlayerListener = listener
         PlayerRepository.addListener(listener)
+        PlayerRepository.getCurrentCueGroup()?.let { applyEmbeddedCueGroup(it) }
     }
 
     // ─── PLAYBACK HISTORY & PROGRESS ──────────────────────────────────────────────

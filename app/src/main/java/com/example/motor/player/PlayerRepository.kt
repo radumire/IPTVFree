@@ -588,6 +588,15 @@ object PlayerRepository {
         PlayerEngine.selectTrack(player, track)
     }
 
+    fun isSelectedTextTrackBitmap(): Boolean {
+        val player = exoPlayerInstance ?: return false
+        return PlayerEngine.isSelectedTextTrackBitmap(player)
+    }
+
+    fun getCurrentCueGroup(): androidx.media3.common.text.CueGroup? {
+        return exoPlayerInstance?.currentCues
+    }
+
     suspend fun translateSubtitleUrl(
         context: Context,
         subUrl: String,

@@ -51,7 +51,6 @@ import com.example.interfaz.components.TvIconButton
 import com.example.interfaz.components.TV_FOCUSED_BG
 import com.example.interfaz.components.TV_FOCUSED_TEXT
 import com.example.interfaz.components.TV_FOCUSED_BORDER
-import com.example.interfaz.components.rememberTvInitialFocusRequester
 import kotlinx.coroutines.launch
 
 @Composable
@@ -75,7 +74,12 @@ fun SeriesScreen(
 
     val selectedGroup by viewModel.selectedCategoryFlow.collectAsStateWithLifecycle()
     val favoritesList by viewModel.favoritesList.collectAsStateWithLifecycle()
-    val initialFocusRequester = rememberTvInitialFocusRequester()
+    val initialFocusRequester = remember { FocusRequester() }
+    val itemFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
+    var lastOpenedSeriesKey by remember { mutableStateOf<String?>(null) }
+    var lastOpenedSeriesIndex by remember { mutableStateOf<Int?>(null) }
+    var pendingRestoreFocusKey by remember { mutableStateOf<String?>(null) }
+    var pendingRestoreFocusIndex by remember { mutableStateOf<Int?>(null) }
 
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -87,10 +91,21 @@ fun SeriesScreen(
     var isLoadingEpisodes by remember { mutableStateOf(false) }
     var selectedSeasonIndex by remember { mutableStateOf(0) }
 
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(120L)
+        if (selectedSeriesItem == null && pendingSeries == null && pendingRestoreFocusKey == null) {
+            try {
+                initialFocusRequester.requestFocus()
+            } catch (_: Exception) {}
+        }
+    }
+
     LaunchedEffect(pendingSeries) {
         val item = pendingSeries ?: return@LaunchedEffect
         selectedSeriesItem = item
         openedFromHome = true
+        pendingRestoreFocusKey = null
+        pendingRestoreFocusIndex = null
         selectedSeasonIndex = 0
         viewModel.pendingSelectedSeries.value = null
 
@@ -220,10 +235,35 @@ fun SeriesScreen(
 
     LaunchedEffect(debouncedSearchQuery) {
         if (debouncedSearchQuery.isNotBlank()) {
+            pendingRestoreFocusKey = null
+            pendingRestoreFocusIndex = null
             try {
                 viewModel.seriesGridState.scrollToItem(0)
             } catch (_: Exception) {}
         }
+    }
+
+    LaunchedEffect(selectedSeriesItem, pendingRestoreFocusKey, activeSeriesUnique.size) {
+        val targetKey = pendingRestoreFocusKey ?: return@LaunchedEffect
+        if (selectedSeriesItem != null) return@LaunchedEffect
+        val targetIndex = pendingRestoreFocusIndex
+        if (targetIndex != null && targetIndex in activeSeriesUnique.indices) {
+            val isVisible = viewModel.seriesGridState.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+            if (!isVisible) {
+                try {
+                    viewModel.seriesGridState.scrollToItem(targetIndex)
+                } catch (_: Exception) {}
+            }
+        }
+        kotlinx.coroutines.delay(80L)
+        if (itemFocusRequesters[targetKey] == null) {
+            kotlinx.coroutines.delay(80L)
+        }
+        try {
+            itemFocusRequesters[targetKey]?.requestFocus()
+        } catch (_: Exception) {}
+        pendingRestoreFocusKey = null
+        pendingRestoreFocusIndex = null
     }
 
     if (selectedSeriesItem == null) {
@@ -354,6 +394,8 @@ fun SeriesScreen(
                                     onFocusChange = { isFocused = it },
                                         onClick = {
                                             searchQuery = "" // Reset search to show group content
+                                            pendingRestoreFocusKey = null
+                                            pendingRestoreFocusIndex = null
                                             if (viewModel.selectedCategoryFlow.value != group) {
                                                 viewModel.selectedCategoryFlow.value = group
                                                 scope.launch {
@@ -420,11 +462,18 @@ fun SeriesScreen(
                             items(
                                 count = activeSeriesUnique.size,
                                 key = { index ->
-                                    val item = activeSeriesUnique[index]
-                                    "${item.seriesId ?: ""}_${item.name}_${item.group}_${item.url ?: ""}_$index"
+                                    seriesGridItemKey(index, activeSeriesUnique[index])
                                 }
                             ) { index ->
                                 val item = activeSeriesUnique[index]
+                                val itemKey = seriesGridItemKey(index, item)
+                                val cardFocusRequester = remember(itemKey) { FocusRequester() }
+                                DisposableEffect(itemKey) {
+                                    itemFocusRequesters[itemKey] = cardFocusRequester
+                                    onDispose {
+                                        itemFocusRequesters.remove(itemKey)
+                                    }
+                                }
                                 val cleanedInfo = remember(item.name) {
                                     viewModel.cleanTitleAndExtractYear(item.name)
                                 }
@@ -446,8 +495,11 @@ fun SeriesScreen(
                                             unfocusedBackgroundColor = parseHexColor(theme.card).copy(alpha = 0.55f),
                                             focusedBackgroundColor = parseHexColor(theme.accent).copy(alpha = 0.35f),
                                             focusedBorderColor = parseHexColor(theme.accent),
+                                            focusRequester = cardFocusRequester,
                                             onFocusChange = { isFocused = it },
                                             onClick = {
+                                                lastOpenedSeriesKey = itemKey
+                                                lastOpenedSeriesIndex = index
                                                 selectedSeriesItem = item
                                                 selectedSeasonIndex = 0
                                                 val cached = viewModel.getCachedEpisodesForSeries(item)
@@ -571,10 +623,14 @@ fun SeriesScreen(
             if (showFullSynopsisDialog) {
                 showFullSynopsisDialog = false
             } else {
+                val wasOpenedFromHome = openedFromHome
                 selectedSeriesItem = null
-                if (openedFromHome) {
+                if (wasOpenedFromHome) {
                     openedFromHome = false
                     onBack()
+                } else {
+                    pendingRestoreFocusKey = lastOpenedSeriesKey
+                    pendingRestoreFocusIndex = lastOpenedSeriesIndex
                 }
             }
         }
@@ -1276,4 +1332,7 @@ fun SeriesScreen(
                 }
             }
         }
+
+private fun seriesGridItemKey(index: Int, item: IptvItem): String =
+    "${item.seriesId ?: ""}_${item.name}_${item.group}_${item.url ?: ""}_$index"
 

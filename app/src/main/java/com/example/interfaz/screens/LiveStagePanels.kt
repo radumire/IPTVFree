@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,6 +38,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -68,6 +71,13 @@ import com.example.motor.db.IptvItem
 import com.example.motor.repository.IptvRepository
 import com.example.motor.sports.model.SportsEvent
 import com.example.motor.sports.model.SportsEventStatus
+import kotlinx.coroutines.delay
+
+internal fun liveStageMediaItemKey(idx: Int, item: IptvItem): String =
+    "${idx}_${item.seriesId ?: ""}_${item.url ?: ""}_${item.name}"
+
+internal fun liveStageFavoriteItemKey(idx: Int, fav: FavoriteItem): String =
+    "${idx}_${fav.id}_${fav.url}"
 
 @Composable
 internal fun LiveStageTvPanel(
@@ -662,8 +672,11 @@ internal fun LiveStageMediaPosterRow(
     themeAccentLight: Color,
     themeCard: Color,
     themeSurface: Color,
-    onItemClick: (IptvItem) -> Unit,
-    modifier: Modifier = Modifier
+    onItemClick: (IptvItem, String) -> Unit,
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    pendingRestoreFocusKey: String? = null,
+    onRestoreFocusConsumed: () -> Unit = {}
 ) {
     if (items.isEmpty()) {
         LiveStageEmptyState(
@@ -676,11 +689,37 @@ internal fun LiveStageMediaPosterRow(
         return
     }
 
+    val itemFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
+
+    LaunchedEffect(pendingRestoreFocusKey, items.size) {
+        val targetKey = pendingRestoreFocusKey ?: return@LaunchedEffect
+        val targetIndex = items.indices.firstOrNull { idx ->
+            liveStageMediaItemKey(idx, items[idx]) == targetKey
+        } ?: -1
+        if (targetIndex >= 0) {
+            val isVisible = listState.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+            if (!isVisible) {
+                try {
+                    listState.scrollToItem(targetIndex)
+                } catch (_: Exception) {}
+            }
+        }
+        delay(80L)
+        if (itemFocusRequesters[targetKey] == null) {
+            delay(80L)
+        }
+        try {
+            itemFocusRequesters[targetKey]?.requestFocus()
+        } catch (_: Exception) {}
+        onRestoreFocusConsumed()
+    }
+
     BoxWithConstraints(modifier = modifier) {
         val tileHeight = (maxHeight - 10.dp).coerceIn(130.dp, 260.dp)
         val tileWidth = (tileHeight * 0.68f).coerceIn(96.dp, 176.dp)
 
         LazyRow(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("${testTagPrefix}_list"),
@@ -690,8 +729,16 @@ internal fun LiveStageMediaPosterRow(
         ) {
             itemsIndexed(
                 items = items,
-                key = { idx, item -> "${idx}_${item.seriesId ?: ""}_${item.url ?: ""}_${item.name}" }
+                key = { idx, item -> liveStageMediaItemKey(idx, item) }
             ) { idx, item ->
+                val itemKey = liveStageMediaItemKey(idx, item)
+                val tileFocusRequester = remember(itemKey) { FocusRequester() }
+                DisposableEffect(itemKey) {
+                    itemFocusRequesters[itemKey] = tileFocusRequester
+                    onDispose {
+                        itemFocusRequesters.remove(itemKey)
+                    }
+                }
                 val badgeText = item.year?.toString() ?: item.group?.takeIf { it.isNotBlank() } ?: badgeFallback
                 LiveStagePosterTile(
                     title = item.name,
@@ -703,7 +750,8 @@ internal fun LiveStageMediaPosterRow(
                     themeAccentLight = themeAccentLight,
                     themeCard = themeCard,
                     testTag = "${testTagPrefix}_item_$idx",
-                    onClick = { onItemClick(item) }
+                    focusRequester = tileFocusRequester,
+                    onClick = { onItemClick(item, itemKey) }
                 )
             }
         }
@@ -717,8 +765,11 @@ internal fun LiveStageFavoritesRow(
     themeAccent: Color,
     themeAccentLight: Color,
     themeCard: Color,
-    onFavoriteClick: (FavoriteItem) -> Unit,
-    modifier: Modifier = Modifier
+    onFavoriteClick: (FavoriteItem, String) -> Unit,
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    pendingRestoreFocusKey: String? = null,
+    onRestoreFocusConsumed: () -> Unit = {}
 ) {
     if (favorites.isEmpty()) {
         // Explicit user request: when there are no favorites selected, nothing is shown
@@ -726,11 +777,37 @@ internal fun LiveStageFavoritesRow(
         return
     }
 
+    val itemFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
+
+    LaunchedEffect(pendingRestoreFocusKey, favorites.size) {
+        val targetKey = pendingRestoreFocusKey ?: return@LaunchedEffect
+        val targetIndex = favorites.indices.firstOrNull { idx ->
+            liveStageFavoriteItemKey(idx, favorites[idx]) == targetKey
+        } ?: -1
+        if (targetIndex >= 0) {
+            val isVisible = listState.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
+            if (!isVisible) {
+                try {
+                    listState.scrollToItem(targetIndex)
+                } catch (_: Exception) {}
+            }
+        }
+        delay(80L)
+        if (itemFocusRequesters[targetKey] == null) {
+            delay(80L)
+        }
+        try {
+            itemFocusRequesters[targetKey]?.requestFocus()
+        } catch (_: Exception) {}
+        onRestoreFocusConsumed()
+    }
+
     BoxWithConstraints(modifier = modifier) {
         val tileHeight = (maxHeight - 10.dp).coerceIn(130.dp, 260.dp)
         val tileWidth = (tileHeight * 0.68f).coerceIn(96.dp, 176.dp)
 
         LazyRow(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("livestage_favorites_list"),
@@ -740,8 +817,16 @@ internal fun LiveStageFavoritesRow(
         ) {
             itemsIndexed(
                 items = favorites,
-                key = { idx, fav -> "${idx}_${fav.id}_${fav.url}" }
+                key = { idx, fav -> liveStageFavoriteItemKey(idx, fav) }
             ) { idx, fav ->
+                val itemKey = liveStageFavoriteItemKey(idx, fav)
+                val tileFocusRequester = remember(itemKey) { FocusRequester() }
+                DisposableEffect(itemKey) {
+                    itemFocusRequesters[itemKey] = tileFocusRequester
+                    onDispose {
+                        itemFocusRequesters.remove(itemKey)
+                    }
+                }
                 val badgeText = when (IptvRepository.normalizeFavoriteType(fav.type)) {
                     "tv" -> Translator.translate("favorites_media_tv", lang)
                     "series" -> Translator.translate("favorites_media_series", lang)
@@ -757,7 +842,8 @@ internal fun LiveStageFavoritesRow(
                     themeAccentLight = themeAccentLight,
                     themeCard = themeCard,
                     testTag = "livestage_favorites_item_$idx",
-                    onClick = { onFavoriteClick(fav) }
+                    focusRequester = tileFocusRequester,
+                    onClick = { onFavoriteClick(fav, itemKey) }
                 )
             }
         }
@@ -775,6 +861,7 @@ private fun LiveStagePosterTile(
     themeAccentLight: Color,
     themeCard: Color,
     testTag: String,
+    focusRequester: FocusRequester? = null,
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -793,6 +880,7 @@ private fun LiveStagePosterTile(
                 unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
                 focusedBorderColor = themeAccentLight,
                 focusedBorderWidth = 2.dp,
+                focusRequester = focusRequester,
                 onFocusChange = { isFocused = it },
                 onClick = onClick
             )

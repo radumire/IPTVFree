@@ -209,10 +209,10 @@ class ShowcaseInterfaceTest {
                     onChannelClick = { ch, catName, catChannels ->
                         clickedChannel = Triple(ch, catName, catChannels)
                     },
-                    onMovieClick = { clickedMovie = it },
-                    onSeriesClick = { clickedSeries = it },
+                    onMovieClick = { movie, _ -> clickedMovie = movie },
+                    onSeriesClick = { seriesItem, _ -> clickedSeries = seriesItem },
                     onMatchClick = { clickedMatch = it },
-                    onFavoriteClick = { clickedFavorite = it },
+                    onFavoriteClick = { fav, _ -> clickedFavorite = fav },
                     onNavigate = { navigatedRoutes.add(it) },
                     onExitRequest = {},
                     theme = THEMES_LIST.first()

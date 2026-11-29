@@ -380,11 +380,15 @@ class OpenSubtitlesProvider(
                 featureTitle.isNotBlank() -> featureTitle
                 else -> fileName
             }
-            val label = "$langName · OpenSubtitles${if (isHashMatch) " (Hash)" else ""}"
+            val releaseName = attributes.optString("release", "").takeIf { it.isNotBlank() }
+            val isHearingImpaired = attributes.optBoolean("hearing_impaired", false) ||
+                SubtitleMatcher.containsSdhMarker(fileName) ||
+                SubtitleMatcher.containsSdhMarker(releaseName)
+            val label = "$langName · OpenSubtitles${if (isHashMatch) " (Hash)" else ""}${if (isHearingImpaired) " (SDH)" else ""}"
 
             Log.i(
                 TAG,
-                "OS_ITEM_ACCEPTED idx=$i subtitleId=$subtitleId file_id=$fileId lang=$canonicalLang title=\"$displayTitle\" strategy=$strategy"
+                "OS_ITEM_ACCEPTED idx=$i subtitleId=$subtitleId file_id=$fileId lang=$canonicalLang hi=$isHearingImpaired title=\"$displayTitle\" strategy=$strategy"
             )
 
             val extSub = ExternalSubtitle(
@@ -398,9 +402,11 @@ class OpenSubtitlesProvider(
                 season = candSeason ?: request.season,
                 episode = candEpisode ?: request.episode,
                 year = candYear ?: request.year,
+                release = releaseName,
                 score = if (isHashMatch) 10000 else 500,
                 fileId = fileId,
-                searchStrategy = strategy
+                searchStrategy = strategy,
+                isHearingImpaired = isHearingImpaired
             )
 
             candidates.add(extSub)

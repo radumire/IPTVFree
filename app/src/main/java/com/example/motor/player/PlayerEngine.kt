@@ -1,5 +1,7 @@
 package com.example.motor.player
 
+import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 
@@ -23,6 +25,27 @@ data class TrackOption(
 object PlayerEngine {
     
     private const val TAG_SUBTITLES = "SUBTITLE_TRACKS"
+
+    fun isSelectedTextTrackBitmap(player: Player): Boolean {
+        val tracks = player.currentTracks
+        for (group in tracks.groups) {
+            if (group.type == C.TRACK_TYPE_TEXT && group.isSupported) {
+                for (i in 0 until group.length) {
+                    if (group.isTrackSelected(i)) {
+                        val mime = group.getTrackFormat(i).sampleMimeType
+                        if (mime == MimeTypes.APPLICATION_PGS ||
+                            mime == MimeTypes.APPLICATION_VOBSUB ||
+                            mime == MimeTypes.APPLICATION_DVBSUBS ||
+                            (mime != null && MimeTypes.isImage(mime))
+                        ) {
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+        return false
+    }
 
     fun getReadableLanguageName(code: String?, label: String?): String {
         if (!label.isNullOrBlank()) return label

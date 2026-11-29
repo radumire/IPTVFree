@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
@@ -238,6 +240,7 @@ fun LiveStageHomeScreen(
     val sportsUiState by sportsViewModel.uiState.collectAsStateWithLifecycle()
     val isOnline by homeViewModel.isOnline.collectAsStateWithLifecycle()
     val persistedTabName by homeViewModel.liveStageSelectedTab.collectAsStateWithLifecycle()
+    val pendingRestoreFocus by homeViewModel.liveStagePendingRestoreFocus.collectAsStateWithLifecycle()
     val initialSelectedTab = remember(persistedTabName) {
         LiveStageTab.entries.firstOrNull { it.name == persistedTabName }
     }
@@ -356,7 +359,17 @@ fun LiveStageHomeScreen(
         sportsUiState = sportsUiState,
         favorites = homeUiState.favorites,
         initialSelectedTab = initialSelectedTab,
-        onSelectedTabChanged = { tab -> homeViewModel.setLiveStageSelectedTab(tab?.name) },
+        pendingRestoreFocus = pendingRestoreFocus,
+        moviesRowState = homeViewModel.liveStageMoviesRowState,
+        seriesRowState = homeViewModel.liveStageSeriesRowState,
+        favoritesRowState = homeViewModel.liveStageFavoritesRowState,
+        onRestoreFocusConsumed = { homeViewModel.consumeLiveStageReturnFocus() },
+        onSelectedTabChanged = { tab ->
+            homeViewModel.setLiveStageSelectedTab(tab?.name)
+            if (tab != null && pendingRestoreFocus != null && pendingRestoreFocus?.first != tab.name) {
+                homeViewModel.consumeLiveStageReturnFocus()
+            }
+        },
         onSelectPreviewChannel = { ch ->
             val locked = settings.parentalEnabled &&
                 ParentalControl.isChannelRestricted(ch, settings) &&
@@ -411,20 +424,23 @@ fun LiveStageHomeScreen(
                 onNotice = { noticeMessage = it }
             )
         },
-        onMovieClick = { movie ->
+        onMovieClick = { movie, itemKey ->
+            homeViewModel.setLiveStageReturnFocus(LiveStageTab.MOVIES.name, itemKey)
             moviesViewModel.pendingSelectedMovie.value = movie
             onNavigate("movies")
         },
-        onSeriesClick = { series ->
+        onSeriesClick = { series, itemKey ->
+            homeViewModel.setLiveStageReturnFocus(LiveStageTab.SERIES.name, itemKey)
             seriesViewModel.pendingSelectedSeries.value = series
             onNavigate("series")
         },
-        onFavoriteClick = { fav ->
+        onFavoriteClick = { fav, itemKey ->
             val normType = IptvRepository.normalizeFavoriteType(fav.type)
             if (normType == "movie") {
                 val matchedMovie = precomputedMoviesData?.allMovies?.firstOrNull {
                     IptvRepository.matchesFavorite(it, "movie", fav)
                 } ?: IptvRepository.toFallbackIptvItem(fav)
+                homeViewModel.setLiveStageReturnFocus(LiveStageTab.FAVORITES.name, itemKey)
                 moviesViewModel.pendingSelectedMovie.value = matchedMovie
                 onNavigate("movies")
             } else {
@@ -453,6 +469,7 @@ fun LiveStageHomeScreen(
                                 }
                             }
                             is HomeViewModel.FavoriteResolution.OpenSeries -> {
+                                homeViewModel.setLiveStageReturnFocus(LiveStageTab.FAVORITES.name, itemKey)
                                 seriesViewModel.pendingSelectedSeries.value = res.seriesItem
                                 onNavigate("series")
                             }
@@ -633,14 +650,19 @@ internal fun LiveStageHomeContent(
     onSelectPreviewChannel: (IptvItem) -> Unit,
     onOpenFullscreenPreview: () -> Unit,
     onMatchClick: (SportsEvent) -> Unit,
-    onMovieClick: (IptvItem) -> Unit,
-    onSeriesClick: (IptvItem) -> Unit,
-    onFavoriteClick: (FavoriteItem) -> Unit,
+    onMovieClick: (IptvItem, String) -> Unit,
+    onSeriesClick: (IptvItem, String) -> Unit,
+    onFavoriteClick: (FavoriteItem, String) -> Unit,
     onSelectInterface: (String) -> Unit,
     onNavigate: (String) -> Unit,
     onExitRequest: () -> Unit,
     theme: AppThemeColors,
     initialSelectedTab: LiveStageTab? = null,
+    pendingRestoreFocus: Pair<String, String>? = null,
+    moviesRowState: LazyListState = rememberLazyListState(),
+    seriesRowState: LazyListState = rememberLazyListState(),
+    favoritesRowState: LazyListState = rememberLazyListState(),
+    onRestoreFocusConsumed: () -> Unit = {},
     onSelectedTabChanged: (LiveStageTab?) -> Unit = {},
     videoPreviewSlot: @Composable () -> Unit = {}
 ) {
@@ -666,7 +688,7 @@ internal fun LiveStageHomeContent(
         LiveStageTab.entries.associateWith { FocusRequester() }
     }
 
-    LaunchedEffect(initialSelectedTab) {
+    LaunchedEffect(initialSelectedTab, pendingRestoreFocus) {
         delay(120L)
         if (initialSelectedTab == null) {
             if (highlightedTab == null && focusedTab == null && !isProfilesFocused) {
@@ -674,7 +696,12 @@ internal fun LiveStageHomeContent(
                     startupSentinelFocusRequester.requestFocus()
                 } catch (_: Exception) {}
             }
-        } else if (inputModeManager.inputMode != InputMode.Touch && focusedTab == null && !isProfilesFocused) {
+        } else if (
+            pendingRestoreFocus?.first != initialSelectedTab.name &&
+            inputModeManager.inputMode != InputMode.Touch &&
+            focusedTab == null &&
+            !isProfilesFocused
+        ) {
             try {
                 tabFocusRequesters[initialSelectedTab]?.requestFocus()
             } catch (_: Exception) {}
@@ -983,6 +1010,9 @@ internal fun LiveStageHomeContent(
                         themeAccentLight = themeAccentLight,
                         themeCard = themeCard,
                         onFavoriteClick = onFavoriteClick,
+                        listState = favoritesRowState,
+                        pendingRestoreFocusKey = pendingRestoreFocus?.takeIf { it.first == LiveStageTab.FAVORITES.name }?.second,
+                        onRestoreFocusConsumed = onRestoreFocusConsumed,
                         modifier = Modifier.fillMaxSize()
                     )
 
@@ -997,6 +1027,9 @@ internal fun LiveStageHomeContent(
                         themeCard = themeCard,
                         themeSurface = themeSurface,
                         onItemClick = onMovieClick,
+                        listState = moviesRowState,
+                        pendingRestoreFocusKey = pendingRestoreFocus?.takeIf { it.first == LiveStageTab.MOVIES.name }?.second,
+                        onRestoreFocusConsumed = onRestoreFocusConsumed,
                         modifier = Modifier.fillMaxSize()
                     )
 
@@ -1011,6 +1044,9 @@ internal fun LiveStageHomeContent(
                         themeCard = themeCard,
                         themeSurface = themeSurface,
                         onItemClick = onSeriesClick,
+                        listState = seriesRowState,
+                        pendingRestoreFocusKey = pendingRestoreFocus?.takeIf { it.first == LiveStageTab.SERIES.name }?.second,
+                        onRestoreFocusConsumed = onRestoreFocusConsumed,
                         modifier = Modifier.fillMaxSize()
                     )
 

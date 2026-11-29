@@ -233,4 +233,57 @@ object SubtitleSyncUtils {
         }
         return cues.sortedBy { it.startMs }
     }
+
+    private val BRACKET_SDH_REGEX = Regex("""\[[\s\S]*?\]""")
+    private val PAREN_SDH_REGEX = Regex("""\([\s\S]*?\)""")
+    private val CJK_BRACKET_SDH_REGEX = Regex("""【[\s\S]*?】""")
+    private val ANGLE_CJK_SDH_REGEX = Regex("""〈[\s\S]*?〉""")
+    private val MUSIC_SYMBOL_REGEX = Regex("""[♪♫♬♩]""")
+    private val HASH_LYRIC_LINE_REGEX = Regex("""^#\s*.*\s*#$""")
+    private val SDH_SPEAKER_PREFIX_REGEX = Regex("""^(\s*[-–—]\s*)?[A-ZÁÉÍÓÚÑÜ][A-ZÁÉÍÓÚÑÜ0-9 .'\-]{1,22}:(?:\s+(.*)|$)""")
+    private val MULTI_SPACE_REGEX = Regex(""" {2,}""")
+
+    /**
+     * Filters out SDH / hearing-impaired non-dialogue descriptions (sound effects, environment sounds,
+     * music cues, and uppercase speaker labels) while preserving actual spoken conversation.
+     * Returns null when the entire cue consists of non-dialogue descriptions.
+     */
+    fun filterDialogueOnlyText(rawText: String?): String? {
+        if (rawText.isNullOrBlank()) return null
+
+        var cleaned = rawText.replace("\r\n", "\n").replace("\r", "\n")
+        cleaned = BRACKET_SDH_REGEX.replace(cleaned, " ")
+        cleaned = PAREN_SDH_REGEX.replace(cleaned, " ")
+        cleaned = CJK_BRACKET_SDH_REGEX.replace(cleaned, " ")
+        cleaned = ANGLE_CJK_SDH_REGEX.replace(cleaned, " ")
+
+        val filteredLines = cleaned.lines().mapNotNull { line ->
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) return@mapNotNull null
+            if (MUSIC_SYMBOL_REGEX.containsMatchIn(trimmed)) return@mapNotNull null
+            if (HASH_LYRIC_LINE_REGEX.matches(trimmed)) return@mapNotNull null
+
+            val speakerMatch = SDH_SPEAKER_PREFIX_REGEX.matchEntire(trimmed)
+            val withoutSpeaker = if (speakerMatch != null) {
+                val dashPrefix = speakerMatch.groupValues[1].trim()
+                val spokenRest = speakerMatch.groupValues[2].trim()
+                if (dashPrefix.isNotEmpty() && spokenRest.isNotEmpty()) {
+                    "$dashPrefix $spokenRest"
+                } else {
+                    spokenRest
+                }
+            } else {
+                trimmed
+            }
+
+            val collapsed = MULTI_SPACE_REGEX.replace(withoutSpeaker, " ").trim()
+            if (collapsed.isEmpty() || !collapsed.any { it.isLetterOrDigit() }) {
+                null
+            } else {
+                collapsed
+            }
+        }
+
+        return filteredLines.joinToString("\n").trim().ifEmpty { null }
+    }
 }

@@ -765,6 +765,7 @@ fun AppContent(viewModel: MainViewModel, theme: AppThemeColors) {
                         subtitleBgSetting = pSettings.subtitleBg,
                         subtitleSizeSetting = pSettings.subtitleSize,
                         subtitleEnabledSetting = pSettings.subtitles,
+                        subtitleDialogueOnlySetting = pSettings.subtitleDialogueOnly,
                         initialPositionSec = initialPosSec!!,
                         drmScheme = activeDrmScheme,
                         drmLicenseUrl = activeDrmLicenseUrl,

@@ -34,6 +34,9 @@ object TmdbService {
         "8ea7fa56"
     )
 
+    private const val CACHE_VERSION_KEY = "__cache_version"
+    private const val CACHE_VERSION = 2
+
     private val posterCache = ConcurrentHashMap<String, String>()
     private val yearCache = ConcurrentHashMap<String, Int>()
     private var cacheFile: java.io.File? = null
@@ -50,14 +53,36 @@ object TmdbService {
         }
     }
 
+    internal fun resetAndInitForTest(cacheDir: java.io.File) {
+        posterCache.clear()
+        yearCache.clear()
+        detailsCache.clear()
+        cacheFile = java.io.File(cacheDir, "tmdb_poster_cache.json")
+        yearCacheFile = java.io.File(cacheDir, "tmdb_year_cache.json")
+        loadCache()
+        loadYearCache()
+    }
+
     private fun loadCache() {
         val file = cacheFile ?: return
         if (!file.exists()) return
         try {
             val content = file.readText()
             val json = JSONObject(content)
+            val version = json.optInt(CACHE_VERSION_KEY, 1)
+            if (version != CACHE_VERSION) {
+                Log.i(TAG, "Poster cache version $version != $CACHE_VERSION, invalidating stale poster cache")
+                posterCache.clear()
+                saveCache()
+                return
+            }
             json.keys().forEach { key ->
-                posterCache[key] = json.getString(key)
+                if (key != CACHE_VERSION_KEY) {
+                    val value = json.optString(key, "")
+                    if (value.isNotBlank()) {
+                        posterCache[key] = value
+                    }
+                }
             }
             Log.d(TAG, "Loaded ${posterCache.size} posters from persistent disk cache")
         } catch (e: Exception) {
@@ -70,8 +95,11 @@ object TmdbService {
         synchronized(this) {
             try {
                 val json = JSONObject()
+                json.put(CACHE_VERSION_KEY, CACHE_VERSION)
                 posterCache.forEach { (key, value) ->
-                    json.put(key, value)
+                    if (value.isNotBlank()) {
+                        json.put(key, value)
+                    }
                 }
                 file.writeText(json.toString())
             } catch (e: Exception) {
@@ -86,10 +114,19 @@ object TmdbService {
         try {
             val content = file.readText()
             val json = JSONObject(content)
+            val version = json.optInt(CACHE_VERSION_KEY, 1)
+            if (version != CACHE_VERSION) {
+                Log.i(TAG, "Year cache version $version != $CACHE_VERSION, invalidating stale year cache")
+                yearCache.clear()
+                saveYearCache()
+                return
+            }
             json.keys().forEach { key ->
-                val y = json.optInt(key, 0)
-                if (y > 1900) {
-                    yearCache[key] = y
+                if (key != CACHE_VERSION_KEY) {
+                    val y = json.optInt(key, 0)
+                    if (y > 1900) {
+                        yearCache[key] = y
+                    }
                 }
             }
             Log.d(TAG, "Loaded ${yearCache.size} real release years from persistent disk cache")
@@ -103,6 +140,7 @@ object TmdbService {
         synchronized(yearCache) {
             try {
                 val json = JSONObject()
+                json.put(CACHE_VERSION_KEY, CACHE_VERSION)
                 yearCache.forEach { (key, value) ->
                     json.put(key, value)
                 }
@@ -118,13 +156,24 @@ object TmdbService {
         val cleanedResult = cleanTitleAndExtractYear(title)
         val searchTitle = if (cleanedResult.title.isNotBlank()) cleanedResult.title else cleanSimple(title)
         val prefix = if (isSeries) "series" else "movie"
-        
-        yearCache["${prefix}_${searchTitle}_${cleanedResult.year}"]?.let { if (it > 1900) return it }
-        yearCache["${prefix}_${searchTitle}"]?.let { if (it > 1900) return it }
-        yearCache["${prefix}_${title.trim()}"]?.let { if (it > 1900) return it }
-        
-        detailsCache["${prefix}_${cleanedResult.title}_${cleanedResult.year}"]?.year?.let { if (it > 1900) return it }
-        
+        val extractedYear = cleanedResult.year
+
+        fun Int.isValidForExtracted(): Boolean {
+            if (this <= 1900) return false
+            if (extractedYear != null && kotlin.math.abs(this - extractedYear) >= 3) return false
+            return true
+        }
+
+        yearCache["${prefix}_${searchTitle}_${extractedYear}"]?.let { if (it.isValidForExtracted()) return it }
+        if (extractedYear == null) {
+            yearCache["${prefix}_${searchTitle}"]?.let { if (it.isValidForExtracted()) return it }
+        }
+        yearCache["${prefix}_${title.trim()}"]?.let { if (it.isValidForExtracted()) return it }
+
+        detailsCache["${prefix}_${cleanedResult.title}_${extractedYear}"]?.year?.let {
+            if (it.isValidForExtracted()) return it
+        }
+
         return null
     }
 
@@ -151,6 +200,12 @@ object TmdbService {
         "estreno", "estrenos", "novedad", "novedades", "latest", "vip", "premium", "top"
     )
 
+    private val SPACE_PREFIX_SET = setOf(
+        "es", "esp", "lat", "en", "eng", "fr", "fra", "de", "ger", "it", "ita", "pt", "por",
+        "ro", "ru", "rus", "ch", "cn", "jp", "kr", "ar", "tr", "pl", "mx", "us", "uk",
+        "4k", "uhd", "fhd", "hd", "sd", "3d", "hdr", "1080p", "720p", "2160p", "vod"
+    )
+
     fun stripDelimitedPrefix(text: String): String {
         var str = text.trim()
         var matched = true
@@ -170,7 +225,7 @@ object TmdbService {
             val spaceMatch = Regex("""^([a-zA-Z0-9+]{2,6})\s+""").find(str)
             if (spaceMatch != null) {
                 val tag = spaceMatch.groupValues[1].lowercase()
-                if (tag in KNOWN_PREFIX_SET) {
+                if (tag in SPACE_PREFIX_SET) {
                     str = str.substring(spaceMatch.range.last + 1).trim()
                     continue
                 }
@@ -236,7 +291,8 @@ object TmdbService {
             truncateIndex = minOf(truncateIndex, qualityMatch.range.first)
         }
 
-        // If no year in brackets, check if there's a release year before quality tags or in scene release
+        // If no year in brackets, check if there's a release year before quality tags, in scene release, or trailing with delimiter
+        val maxReleaseYear = maxOf(2027, java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) + 1)
         if (year == null) {
             val textBeforeQuality = processed.substring(0, truncateIndex).trim()
             val candidateYears = yearRegex.findAll(textBeforeQuality).toList()
@@ -258,13 +314,27 @@ object TmdbService {
                          textBeforeQuality.contains("Blues Brothers", ignoreCase = true) ||
                          textBeforeQuality.contains("Cyberpunk", ignoreCase = true))
 
-                // Only consider it a release year if <= 2026, not technical, and not a protected numeric title
-                if (!isTechnicalNumber && !isProtectedNumericTitle && yVal != null && yVal in 1950..2026) {
+                // Check if this is a release year delimited at the end (e.g. "Movie Name - 2026", "Movie | 2025", "Movie, 2024")
+                if (!isTechnicalNumber && !isProtectedNumericTitle && yVal != null && yVal in 1950..maxReleaseYear) {
                     val isFollowedByQuality = truncateIndex < processed.length
                     val isSceneDotted = clean.contains(".${lastYearMatch.value}.", ignoreCase = true) ||
                             clean.contains("_${lastYearMatch.value}_", ignoreCase = true) ||
                             clean.endsWith(".${lastYearMatch.value}", ignoreCase = true)
-                    if (isFollowedByQuality || isSceneDotted) {
+                    val afterYearRaw = textBeforeQuality.substring(lastYearMatch.range.last + 1).trim()
+                    val onlyBracketTagsAfter = afterYearRaw.isEmpty() ||
+                            afterYearRaw.replace(Regex("""(\[[^\]]*\]|\([^)]*\))"""), "").trim().isEmpty()
+                    val prefixBeforeYear = if (lastYearMatch.range.first <= clean.length) {
+                        clean.substring(0, lastYearMatch.range.first).trimEnd()
+                    } else ""
+                    val hasDelimiterBeforeYear = prefixBeforeYear.isNotEmpty() &&
+                            prefixBeforeYear.last() in charArrayOf('-', '–', '—', '|', '/', ',', ':', '_', '.')
+                    val titleBeforeDelimiter = prefixBeforeYear.trimEnd('-', '–', '—', '|', '/', ',', ':', '_', '.', ' ')
+                    val hasNonEmptyTitleBefore = titleBeforeDelimiter.length >= 2
+                    val isDelimitedTrailingYear = onlyBracketTagsAfter && hasDelimiterBeforeYear && hasNonEmptyTitleBefore
+                    val isRecentSpaceTrailingYear = onlyBracketTagsAfter && hasNonEmptyTitleBefore &&
+                            yVal >= 2018 && lastYearMatch.range.first >= 3
+
+                    if (isFollowedByQuality || isSceneDotted || isDelimitedTrailingYear || isRecentSpaceTrailingYear) {
                         year = yVal
                         if (lastYearMatch.range.first > 1) {
                             truncateIndex = minOf(truncateIndex, lastYearMatch.range.first)
@@ -280,7 +350,7 @@ object TmdbService {
                 if (candidateYearsAfter.isNotEmpty()) {
                     val validTrailingYears = candidateYearsAfter.filter { match ->
                         val v = match.value.toIntOrNull()
-                        v != null && v in 1950..2026 && match.value !in TECHNICAL_NUMBERS_STR
+                        v != null && v in 1950..maxReleaseYear && match.value !in TECHNICAL_NUMBERS_STR
                     }
                     if (validTrailingYears.isNotEmpty()) {
                         year = validTrailingYears.last().value.toIntOrNull()
@@ -299,7 +369,7 @@ object TmdbService {
         titlePart = titlePart.replace(Regex("\\[.*?\\]"), " ")
         titlePart = titlePart.replace(Regex("\\(.*?\\)"), " ")
         titlePart = titlePart.replace(Regex("[^\\p{L}\\p{N}:;\\-'!?, ]"), " ")
-        titlePart = titlePart.replace(Regex("\\s+"), " ").replace(Regex("[. :\\-_/|#+]+$"), "").trim()
+        titlePart = titlePart.replace(Regex("\\s+"), " ").replace(Regex("[,–—. :\\-_/|#+]+$"), "").trim()
 
         // If for any reason titlePart became empty or too short, fallback to basic cleaned title
         if (titlePart.length < 2) {
@@ -387,7 +457,7 @@ object TmdbService {
                     for ((queryText, yearVal) in distinctTerms) {
                         val encodedTitle = URLEncoder.encode(queryText, "UTF-8")
                         for (endpoint in endpoints) {
-                            var url = "https://api.themoviedb.org/3/search/$endpoint?api_key=$apiKey&query=$encodedTitle&include_adult=true&language=es-ES"
+                            var url = "https://api.themoviedb.org/3/search/$endpoint?api_key=$apiKey&query=$encodedTitle&include_adult=false&language=es-ES"
                             if (yearVal != null && endpoint != "multi") {
                                 url += if (endpoint == "tv") "&first_air_date_year=$yearVal" else "&year=$yearVal"
                             }
@@ -399,8 +469,9 @@ object TmdbService {
                                 var bestPosterMatch: Pair<String?, Int?>? = null
                                 var bestScore = -100.0
 
-                                for (idx in 0 until minOf(results.length(), 8)) {
+                                for (idx in 0 until minOf(results.length(), 10)) {
                                     val item = results.getJSONObject(idx)
+                                    if (item.optBoolean("adult", false)) continue
                                     val posterPath = item.optString("poster_path", "")
                                     val releaseDate = item.optString("release_date", item.optString("first_air_date", ""))
                                     val itemYear = releaseDate.take(4).toIntOrNull()
@@ -433,7 +504,7 @@ object TmdbService {
                                     val hasPoster = posterPath.isNotEmpty() && posterPath != "null"
                                     val effectiveScore = candScore + if (hasPoster) 5.0 else 0.0
 
-                                    if (effectiveScore > bestScore && candScore >= 35.0) {
+                                    if (effectiveScore > bestScore && candScore >= MIN_MATCH_SCORE) {
                                         bestScore = effectiveScore
                                         val pUrl = if (hasPoster) "$BASE_IMAGE_URL$posterPath" else null
                                         bestPosterMatch = Pair(pUrl, itemYear)
@@ -447,7 +518,7 @@ object TmdbService {
                                     if (bestPosterMatch.second != null && bestPosterMatch.second!! > 1900) {
                                         realYear = bestPosterMatch.second
                                     }
-                                    if (posterUrl != null || realYear != null) {
+                                    if (posterUrl != null) {
                                         Log.d(TAG, "TMDb scored match for '$queryText' ($yearVal, $endpoint, score=$bestScore): poster=$posterUrl, year=$realYear")
                                         found = true
                                     }
@@ -475,7 +546,7 @@ object TmdbService {
                             val jsonObject = JSONObject(responseJson)
                             val metas = jsonObject.optJSONArray("metas")
                             if (metas != null && metas.length() > 0) {
-                                for (idx in 0 until minOf(metas.length(), 5)) {
+                                for (idx in 0 until minOf(metas.length(), 8)) {
                                     val meta = metas.getJSONObject(idx)
                                     val poster = meta.optString("poster", "")
                                     val cYearStr = meta.optString("year", meta.optString("releaseInfo", ""))
@@ -493,7 +564,7 @@ object TmdbService {
                                         candidateMediaType = if (metaType == "series") "tv" else "movie"
                                     )
 
-                                    if (cScore >= 35.0) {
+                                    if (cScore >= MIN_MATCH_SCORE) {
                                         if (poster.isNotEmpty() && poster != "null" && poster.startsWith("http") && posterUrl == null) {
                                             posterUrl = poster
                                         }
@@ -516,27 +587,39 @@ object TmdbService {
                 }
             }
 
-            // 3. TVmaze Fallback (para series, especiales y shows)
-            if (posterUrl == null || realYear == null) {
+            // 3. TVmaze Fallback (solo para series, con validación estricta de título y año)
+            if (isSeries && (posterUrl == null || realYear == null)) {
                 for (queryText in distinctTerms.map { it.first }.distinct()) {
                     try {
                         val encodedTitle = URLEncoder.encode(queryText, "UTF-8")
                         val url = "https://api.tvmaze.com/singlesearch/shows?q=$encodedTitle"
                         val responseJson = BaseEngine.executeGetRequest(url, API_HEADERS)
                         val jsonObject = JSONObject(responseJson)
+                        val tvTitle = jsonObject.optString("name", "")
                         val premiered = jsonObject.optString("premiered", "")
                         val tvYear = premiered.take(4).toIntOrNull()
-                        if (tvYear != null && tvYear > 1900 && realYear == null) {
-                            realYear = tvYear
-                        }
-                        val imageObj = jsonObject.optJSONObject("image")
-                        if (imageObj != null && posterUrl == null) {
-                            val original = imageObj.optString("original", "")
-                            val medium = imageObj.optString("medium", "")
-                            val candidate = if (original.isNotEmpty()) original else medium
-                            if (candidate.isNotEmpty() && candidate != "null") {
-                                posterUrl = candidate
-                                Log.d(TAG, "TVmaze match found for query '$queryText': poster=$posterUrl, year=$realYear")
+                        val tvScore = calculateMovieMatchScore(
+                            sourceTitle = title,
+                            cleanTitle = cleanedTitle,
+                            candidateTitle = tvTitle,
+                            sourceYear = extractedYear,
+                            candidateYear = tvYear,
+                            isSeries = true,
+                            candidateMediaType = "tv"
+                        )
+                        if (tvScore >= MIN_MATCH_SCORE) {
+                            if (tvYear != null && tvYear > 1900 && realYear == null) {
+                                realYear = tvYear
+                            }
+                            val imageObj = jsonObject.optJSONObject("image")
+                            if (imageObj != null && posterUrl == null) {
+                                val original = imageObj.optString("original", "")
+                                val medium = imageObj.optString("medium", "")
+                                val candidate = if (original.isNotEmpty()) original else medium
+                                if (candidate.isNotEmpty() && candidate != "null") {
+                                    posterUrl = candidate
+                                    Log.d(TAG, "TVmaze match found for query '$queryText' (score=$tvScore): poster=$posterUrl, year=$realYear")
+                                }
                             }
                         }
                     } catch (e: Exception) {
@@ -573,7 +656,7 @@ object TmdbService {
                                     isSeries = isSeries
                                 )
 
-                                if (itScore >= 35.0) {
+                                if (itScore >= MIN_MATCH_SCORE) {
                                     if (artwork100.isNotEmpty() && posterUrl == null) {
                                         posterUrl = artwork100.replace("100x100bb.jpg", "600x600bb.jpg")
                                     }
@@ -620,7 +703,7 @@ object TmdbService {
                                     candidateYear = omdbYear,
                                     isSeries = isSeries
                                 )
-                                if (omdbScore >= 35.0) {
+                                if (omdbScore >= MIN_MATCH_SCORE) {
                                     val posterPath = jsonObject.optString("Poster", "")
                                     if (posterPath.isNotEmpty() && posterPath != "N/A" && posterPath != "null" && posterUrl == null) {
                                         posterUrl = posterPath
@@ -652,7 +735,9 @@ object TmdbService {
 
             if (realYear != null && realYear > 1900) {
                 yearCache[cacheKey] = realYear
-                yearCache["${prefix}_${searchTitle}"] = realYear
+                if (extractedYear == null) {
+                    yearCache["${prefix}_${searchTitle}"] = realYear
+                }
                 yearCache["${prefix}_${title.trim()}"] = realYear
                 saveYearCache()
             }
@@ -853,7 +938,9 @@ object TmdbService {
         if (details.year != null && details.year > 1900) {
             val prefix = if (isSeries) "series" else "movie"
             yearCache["${prefix}_${cleanedResult.title}_${cleanedResult.year}"] = details.year
-            yearCache["${prefix}_${cleanedResult.title}"] = details.year
+            if (cleanedResult.year == null) {
+                yearCache["${prefix}_${cleanedResult.title}"] = details.year
+            }
             yearCache["${prefix}_${title.trim()}"] = details.year
             saveYearCache()
         }
@@ -903,7 +990,7 @@ object TmdbService {
                     for ((queryText, yearVal) in queryTerms.distinct()) {
                         val encodedTitle = URLEncoder.encode(queryText, "UTF-8")
                         for (endpoint in endpoints) {
-                            var url = "https://api.themoviedb.org/3/search/$endpoint?api_key=$apiKey&query=$encodedTitle&include_adult=true&language=es-ES"
+                            var url = "https://api.themoviedb.org/3/search/$endpoint?api_key=$apiKey&query=$encodedTitle&include_adult=false&language=es-ES"
                             if (yearVal != null && endpoint != "multi") {
                                 url += if (endpoint == "tv") "&first_air_date_year=$yearVal" else "&year=$yearVal"
                             }
@@ -912,8 +999,9 @@ object TmdbService {
                             val jsonObject = JSONObject(responseJson)
                             val results = jsonObject.optJSONArray("results")
                             if (results != null && results.length() > 0) {
-                                for (idx in 0 until minOf(results.length(), 5)) {
+                                for (idx in 0 until minOf(results.length(), 10)) {
                                     val item = results.getJSONObject(idx)
+                                    if (item.optBoolean("adult", false)) continue
                                     val tmdbId = item.optInt("id", 0)
                                     if (tmdbId <= 0) continue
 
@@ -935,7 +1023,7 @@ object TmdbService {
                                         }
                                     }
 
-                                    val score = calculateMovieMatchScore(
+                                    val scoreMain = calculateMovieMatchScore(
                                         sourceTitle = title,
                                         cleanTitle = cleanedTitle,
                                         candidateTitle = candName,
@@ -944,6 +1032,18 @@ object TmdbService {
                                         isSeries = isSeries,
                                         candidateMediaType = mediaType
                                     )
+                                    val scoreOrig = if (origName.isNotBlank() && origName != candName) {
+                                        calculateMovieMatchScore(
+                                            sourceTitle = title,
+                                            cleanTitle = cleanedTitle,
+                                            candidateTitle = origName,
+                                            sourceYear = extractedYear,
+                                            candidateYear = candYear,
+                                            isSeries = isSeries,
+                                            candidateMediaType = mediaType
+                                        )
+                                    } else 0.0
+                                    val score = maxOf(scoreMain, scoreOrig)
 
                                     candidates.add(
                                         CandidateInfo(
@@ -1115,7 +1215,9 @@ object TmdbService {
             if (finalDetails.year != null && finalDetails.year > 1900) {
                 val prefix = if (isSeries) "series" else "movie"
                 yearCache["${prefix}_${cleanedTitle}_$extractedYear"] = finalDetails.year
-                yearCache["${prefix}_${cleanedTitle}"] = finalDetails.year
+                if (extractedYear == null) {
+                    yearCache["${prefix}_${cleanedTitle}"] = finalDetails.year
+                }
                 yearCache["${prefix}_${title.trim()}"] = finalDetails.year
                 saveYearCache()
             }
@@ -1298,6 +1400,7 @@ object TmdbService {
         name = name.replace(ePattern, "")
 
         name = name.replace(Regex("\\((?:19\\d\\d|20\\d\\d)\\)"), "")
+        name = name.replace(Regex("(?:\\s*[-–—:,|/_]\\s*(?:19[5-9]\\d|20[0-2]\\d))\\s*$"), "")
         name = name.replace(Regex("\\[.*?\\]"), " ")
         name = name.replace(Regex("\\(.*?\\)"), " ")
         name = name.replace(Regex("[.\\-_/|+]"), " ")

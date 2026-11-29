@@ -3,6 +3,7 @@ package com.example.interfaz.viewmodel
 import android.app.Application
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.interfaz.PrecomputedMoviesData
@@ -70,8 +71,55 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val _liveStageSelectedTab = MutableStateFlow<String?>(null)
     val liveStageSelectedTab: StateFlow<String?> = _liveStageSelectedTab.asStateFlow()
 
+    val liveStageMoviesRowState = LazyListState()
+    val liveStageSeriesRowState = LazyListState()
+    val liveStageFavoritesRowState = LazyListState()
+    private val _liveStagePendingRestoreFocus = MutableStateFlow<Pair<String, String>?>(null)
+    val liveStagePendingRestoreFocus: StateFlow<Pair<String, String>?> = _liveStagePendingRestoreFocus.asStateFlow()
+
+    val cinemaBarMoviesRowState = LazyListState()
+    val cinemaBarSeriesRowState = LazyListState()
+    val cinemaBarFavoritesRowState = LazyListState()
+    private val _cinemaBarPendingRestoreFocus = MutableStateFlow<Pair<String, String>?>(null)
+    val cinemaBarPendingRestoreFocus: StateFlow<Pair<String, String>?> = _cinemaBarPendingRestoreFocus.asStateFlow()
+
+    val showcaseMoviesRowState = LazyListState()
+    val showcaseSeriesRowState = LazyListState()
+    val showcaseFavoritesRowState = LazyListState()
+    private val _showcasePendingRestoreFocus = MutableStateFlow<Pair<String, String>?>(null)
+    val showcasePendingRestoreFocus: StateFlow<Pair<String, String>?> = _showcasePendingRestoreFocus.asStateFlow()
+
     fun setLiveStageSelectedTab(tabName: String?) {
         _liveStageSelectedTab.value = tabName
+        if (tabName == null) {
+            _liveStagePendingRestoreFocus.value = null
+        }
+    }
+
+    fun setLiveStageReturnFocus(tabName: String, itemKey: String) {
+        _liveStageSelectedTab.value = tabName
+        _liveStagePendingRestoreFocus.value = tabName to itemKey
+    }
+
+    fun consumeLiveStageReturnFocus() {
+        _liveStagePendingRestoreFocus.value = null
+    }
+
+    fun setCinemaBarReturnFocus(tabKey: String, itemKey: String) {
+        _cinemaBarSelectedTab.value = tabKey
+        _cinemaBarPendingRestoreFocus.value = tabKey to itemKey
+    }
+
+    fun consumeCinemaBarReturnFocus() {
+        _cinemaBarPendingRestoreFocus.value = null
+    }
+
+    fun setShowcaseReturnFocus(sectionKey: String, itemKey: String) {
+        _showcasePendingRestoreFocus.value = sectionKey to itemKey
+    }
+
+    fun consumeShowcaseReturnFocus() {
+        _showcasePendingRestoreFocus.value = null
     }
 
     private val _isStalkerDownloading = MutableStateFlow(false)
@@ -183,6 +231,20 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             _precomputedMoviesData.value = null
             _precomputedSeriesData.value = null
             _newestMovies.value = emptyList()
+            _liveStagePendingRestoreFocus.value = null
+            _cinemaBarPendingRestoreFocus.value = null
+            _showcasePendingRestoreFocus.value = null
+            viewModelScope.launch {
+                try { liveStageMoviesRowState.scrollToItem(0) } catch (_: Exception) {}
+                try { liveStageSeriesRowState.scrollToItem(0) } catch (_: Exception) {}
+                try { liveStageFavoritesRowState.scrollToItem(0) } catch (_: Exception) {}
+                try { cinemaBarMoviesRowState.scrollToItem(0) } catch (_: Exception) {}
+                try { cinemaBarSeriesRowState.scrollToItem(0) } catch (_: Exception) {}
+                try { cinemaBarFavoritesRowState.scrollToItem(0) } catch (_: Exception) {}
+                try { showcaseMoviesRowState.scrollToItem(0) } catch (_: Exception) {}
+                try { showcaseSeriesRowState.scrollToItem(0) } catch (_: Exception) {}
+                try { showcaseFavoritesRowState.scrollToItem(0) } catch (_: Exception) {}
+            }
             _uiState.update {
                 it.copy(
                     totalLiveCount = 0,
