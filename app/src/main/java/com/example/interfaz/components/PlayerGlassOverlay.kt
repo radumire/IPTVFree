@@ -3,6 +3,8 @@ package com.example.interfaz.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -20,9 +22,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -47,7 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Shared translucent glass side-overlay container matching PlayerChannelsOverlay.
+ * Shared translucent glass overlay container matching PlayerChannelsOverlay.
  */
 @Composable
 fun PlayerGlassSidePanel(
@@ -57,21 +61,33 @@ fun PlayerGlassSidePanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     panelWidth: Dp = 340.dp,
+    centered: Boolean = true,
     testTag: String? = null,
     headerActions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + slideInHorizontally { it },
-        exit = fadeOut() + slideOutHorizontally { it },
+        enter = if (centered) fadeIn() + scaleIn(initialScale = 0.94f) else fadeIn() + slideInHorizontally { it },
+        exit = if (centered) fadeOut() + scaleOut(targetScale = 0.94f) else fadeOut() + slideOutHorizontally { it },
         modifier = modifier
     ) {
-        Box(
-            modifier = Modifier
+        val sizeAndPaddingModifier = if (centered) {
+            Modifier
+                .widthIn(max = panelWidth)
+                .fillMaxWidth()
+                .heightIn(max = 540.dp)
+                .fillMaxHeight(0.88f)
+                .padding(16.dp)
+        } else {
+            Modifier
                 .width(panelWidth)
                 .fillMaxHeight()
                 .padding(top = 16.dp, bottom = 16.dp, end = 16.dp)
+        }
+
+        Box(
+            modifier = sizeAndPaddingModifier
                 .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
                 .clip(RoundedCornerShape(14.dp))
                 .background(

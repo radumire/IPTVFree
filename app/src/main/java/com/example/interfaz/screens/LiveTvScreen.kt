@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,6 +34,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
@@ -41,6 +43,7 @@ import com.example.Translator
 import com.example.parseHexColor
 import com.example.motor.db.*
 import com.example.motor.config.*
+import com.example.motor.epg.EpgParserUtils
 import com.example.motor.repository.IptvRepository
 import com.example.interfaz.AppThemeColors
 import com.example.interfaz.getFailedChannelColors
@@ -211,6 +214,13 @@ fun LiveTVScreen(
     val failedColors = remember(theme) { theme.getFailedChannelColors() }
     val isParentalUnlocked by viewModel.isParentalUnlocked.collectAsStateWithLifecycle()
     var showPinDialogForChannel by remember { mutableStateOf<IptvItem?>(null) }
+    var pendingPlayAfterPinChannel by remember { mutableStateOf<IptvItem?>(null) }
+
+    val epgIndex by viewModel.epgIndex.collectAsStateWithLifecycle()
+    val isLoadingEpg by viewModel.isLoadingEpg.collectAsStateWithLifecycle()
+    val epgError by viewModel.epgError.collectAsStateWithLifecycle()
+    var showEpgView by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
 
     DisposableEffect(Unit) {
         onDispose {
@@ -222,6 +232,11 @@ fun LiveTVScreen(
     // Capture back button to return to Home
     BackHandler {
         onBack()
+    }
+
+    // Capture back button while EPG grid is open to return cleanly to Live TV 3-column view
+    BackHandler(enabled = showEpgView) {
+        showEpgView = false
     }
 
     val favorites by viewModel.favoritesList.collectAsStateWithLifecycle()
@@ -469,7 +484,9 @@ fun LiveTVScreen(
                     showProgressModal = true
                     viewModel.startChannelCheck(settingsObj.hiddenTvCategories)
                 },
-                modifier = Modifier.height(48.dp),
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("livetv_solo_online_button"),
                 containerColor = parseHexColor(theme.card).copy(alpha = 0.60f),
                 focusedContainerColor = parseHexColor(theme.accent).copy(alpha = 0.35f),
                 contentColor = Color.White,
@@ -478,6 +495,44 @@ fun LiveTVScreen(
             ) { isFocused ->
                 Text(
                     text = "SOLO ONLINE",
+                    color = if (isFocused) TV_FOCUSED_TEXT else Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            TvButton(
+                onClick = {
+                    val nextState = !showEpgView
+                    showEpgView = nextState
+                    if (nextState) {
+                        viewModel.loadEpgForPlaylistIfNeeded(forceRefresh = false)
+                    }
+                },
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("livetv_epg_button"),
+                containerColor = if (showEpgView) {
+                    parseHexColor(theme.accent).copy(alpha = 0.85f)
+                } else {
+                    parseHexColor(theme.card).copy(alpha = 0.60f)
+                },
+                focusedContainerColor = parseHexColor(theme.accent).copy(alpha = 0.40f),
+                contentColor = Color.White,
+                shape = RoundedCornerShape(24.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+            ) { isFocused ->
+                Icon(
+                    imageVector = Icons.Default.CalendarMonth,
+                    contentDescription = "Guía EPG",
+                    tint = if (isFocused) TV_FOCUSED_TEXT else Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "EPG",
                     color = if (isFocused) TV_FOCUSED_TEXT else Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
@@ -602,6 +657,66 @@ fun LiveTVScreen(
                     .padding(horizontal = 4.dp)
             )
 
+            if (showEpgView) {
+                val epgCatTitle = when {
+                    searchQuery.isNotBlank() -> "Búsqueda: $searchQuery"
+                    selectedGroup == "★ Favoritos" -> "Favoritos"
+                    else -> selectedGroup.ifBlank { "Canales" }
+                }
+                val favKeySet = remember(tvFavorites) {
+                    tvFavorites.flatMap { listOfNotNull(it.title, it.url) }.toSet()
+                }
+                val launchChannelPlayback: (IptvItem) -> Unit = { ch ->
+                    val isLocked = settingsObj.parentalEnabled &&
+                        ParentalControl.isChannelRestricted(ch, settingsObj) &&
+                        !isParentalUnlocked
+                    if (isLocked) {
+                        pendingPlayAfterPinChannel = ch
+                        showPinDialogForChannel = ch
+                    } else {
+                        selectedChannel = ch
+                        coroutineScope.launch {
+                            val cacheKey = ch.stalkerCmd ?: ch.url ?: ch.name
+                            val resolvedPair = streamCache[cacheKey] ?: try {
+                                viewModel.resolveStream(ch).also { streamCache[cacheKey] = it }
+                            } catch (_: Exception) {
+                                Pair(ch.url ?: "", emptyMap())
+                            }
+                            if (resolvedPair.first.isNotBlank()) {
+                                val catChannels = if (selectedGroup == "★ Favoritos") {
+                                    favoriteChannels
+                                } else {
+                                    liveChannelsMap[selectedGroup] ?: activeChannels
+                                }
+                                onPlay(
+                                    resolvedPair.first,
+                                    ch.name,
+                                    ch.drmScheme,
+                                    ch.drmLicenseUrl,
+                                    selectedGroup.ifBlank { ch.group.ifBlank { "Canales" } },
+                                    catChannels
+                                )
+                            }
+                        }
+                    }
+                }
+                EpgGridView(
+                    channels = activeChannels,
+                    categoryTitle = epgCatTitle,
+                    epgIndex = epgIndex,
+                    isLoadingEpg = isLoadingEpg,
+                    epgError = epgError,
+                    settings = settingsObj,
+                    isParentalUnlocked = isParentalUnlocked,
+                    favoriteChannelKeys = favKeySet,
+                    theme = theme,
+                    onRefreshEpg = { viewModel.loadEpgForPlaylistIfNeeded(forceRefresh = true) },
+                    onPlayChannel = launchChannelPlayback,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+            } else {
             // COLUMN 2: Channels
             Column(
                 modifier = Modifier
@@ -1012,6 +1127,41 @@ fun LiveTVScreen(
                             overflow = TextOverflow.Ellipsis
                         )
 
+                        val channelEpgPrograms = remember(channel, epgIndex) {
+                            EpgParserUtils.findProgramsForChannel(channel, epgIndex)
+                        }
+                        if (channelEpgPrograms.isNotEmpty() && !isChannelLocked) {
+                            val nowMs = System.currentTimeMillis()
+                            val currentProg = channelEpgPrograms.firstOrNull { it.isLiveAt(nowMs) }
+                            val nextProg = channelEpgPrograms.firstOrNull { it.startMillis >= nowMs }
+                            if (currentProg != null || nextProg != null) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)
+                                ) {
+                                    currentProg?.let { prog ->
+                                        Text(
+                                            text = "Ahora (${prog.formattedTimeRange()}): ${prog.title}",
+                                            color = parseHexColor(theme.accentLight),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    nextProg?.let { prog ->
+                                        Text(
+                                            text = "Siguiente (${EpgParserUtils.formatTime(prog.startMillis)}): ${prog.title}",
+                                            color = Color(0xFFD1D5DB),
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         Spacer(modifier = Modifier.weight(1f))
 
                         // Fullscreen Play Button
@@ -1068,6 +1218,7 @@ fun LiveTVScreen(
                     }
                 }
             }
+            }
         }
     }
 
@@ -1089,11 +1240,41 @@ fun LiveTVScreen(
         ParentalPinDialog(
             channelName = ch.name,
             expectedPin = settingsObj.parentalPin,
-            onDismiss = { showPinDialogForChannel = null },
+            onDismiss = {
+                pendingPlayAfterPinChannel = null
+                showPinDialogForChannel = null
+            },
             onSuccess = {
                 viewModel.unlockParentalSession()
                 selectedChannel = ch
+                val shouldAutoPlay = pendingPlayAfterPinChannel == ch
+                pendingPlayAfterPinChannel = null
                 showPinDialogForChannel = null
+                if (shouldAutoPlay) {
+                    coroutineScope.launch {
+                        val cacheKey = ch.stalkerCmd ?: ch.url ?: ch.name
+                        val resolvedPair = streamCache[cacheKey] ?: try {
+                            viewModel.resolveStream(ch).also { streamCache[cacheKey] = it }
+                        } catch (_: Exception) {
+                            Pair(ch.url ?: "", emptyMap())
+                        }
+                        if (resolvedPair.first.isNotBlank()) {
+                            val catChannels = if (selectedGroup == "★ Favoritos") {
+                                favoriteChannels
+                            } else {
+                                liveChannelsMap[selectedGroup] ?: activeChannels
+                            }
+                            onPlay(
+                                resolvedPair.first,
+                                ch.name,
+                                ch.drmScheme,
+                                ch.drmLicenseUrl,
+                                selectedGroup.ifBlank { ch.group.ifBlank { "Canales" } },
+                                catChannels
+                            )
+                        }
+                    }
+                }
             },
             theme = theme
         )

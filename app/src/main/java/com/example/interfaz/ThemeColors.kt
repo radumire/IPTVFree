@@ -82,6 +82,20 @@ val THEMES_LIST = listOf(
         accent = "#4E74B5", accentLight = "#DCE7F7", overlay = "rgba(16,22,36,0.88)",
         previewGrad = "linear-gradient(135deg,#D98643,#4E74B5)",
         isGlass = true
+    ),
+    AppThemeColors(
+        id = "glass_blue", name = "Cristal Azul", emoji = "💠",
+        bg = "#0A1B3D", surface = "rgba(22,62,130,0.52)", card = "rgba(28,74,150,0.42)", cardHover = "rgba(56,120,218,0.58)",
+        accent = "#3B82F6", accentLight = "#93C5FD", overlay = "rgba(8,20,48,0.88)",
+        previewGrad = "linear-gradient(135deg,#0A1B3D,#3B82F6)",
+        isGlass = true
+    ),
+    AppThemeColors(
+        id = "glass_orange", name = "Cristal Naranja", emoji = "🔶",
+        bg = "#2B1408", surface = "rgba(130,54,16,0.52)", card = "rgba(148,62,18,0.42)", cardHover = "rgba(215,96,32,0.58)",
+        accent = "#F97316", accentLight = "#FDBA74", overlay = "rgba(32,14,6,0.88)",
+        previewGrad = "linear-gradient(135deg,#2B1408,#F97316)",
+        isGlass = true
     )
 )
 

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -37,6 +38,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -242,6 +244,8 @@ fun VideoPlayer(
     val backButtonFocusRequester = remember { FocusRequester() }
     val channelsButtonFocusRequester = remember { FocusRequester() }
     val seekBarFocusRequester = remember { FocusRequester() }
+    val retryErrorFocusRequester = remember { FocusRequester() }
+    val backErrorFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         playerFocusRequester.requestFocus()
@@ -276,11 +280,55 @@ fun VideoPlayer(
         }
     }
 
-    LaunchedEffect(showControls) {
-        if (showControls) {
-            kotlinx.coroutines.delay(50)
+    val hasBlockingOverlay = showChannelsOverlay ||
+        showAudioDialog ||
+        showSubtitlesDialog ||
+        showDrmDialog ||
+        showCastDialog ||
+        errorMsg != null
+
+    var prevChannelsOverlayOpen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(
+        showControls,
+        showChannelsOverlay,
+        showAudioDialog,
+        showSubtitlesDialog,
+        showDrmDialog,
+        showCastDialog,
+        errorMsg
+    ) {
+        if (errorMsg != null) {
+            prevChannelsOverlayOpen = false
+            kotlinx.coroutines.delay(60)
             try {
-                playButtonFocusRequester.requestFocus()
+                retryErrorFocusRequester.requestFocus()
+            } catch (_: Exception) {}
+            return@LaunchedEffect
+        }
+
+        val anySideOrCenterOverlay = showChannelsOverlay ||
+            showAudioDialog ||
+            showSubtitlesDialog ||
+            showDrmDialog ||
+            showCastDialog
+
+        if (anySideOrCenterOverlay) {
+            prevChannelsOverlayOpen = showChannelsOverlay
+            return@LaunchedEffect
+        }
+
+        val justClosedChannels = prevChannelsOverlayOpen && !showChannelsOverlay
+        prevChannelsOverlayOpen = false
+
+        if (showControls) {
+            kotlinx.coroutines.delay(60)
+            try {
+                if (justClosedChannels && categoryChannels.isNotEmpty() && onSelectChannel != null) {
+                    channelsButtonFocusRequester.requestFocus()
+                } else {
+                    playButtonFocusRequester.requestFocus()
+                }
             } catch (_: Exception) {}
         } else {
             try {
@@ -314,6 +362,9 @@ fun VideoPlayer(
         } else if (showAspectMenu) {
             showAspectMenu = false
             lastInteractionTimestamp = System.currentTimeMillis()
+        } else if (errorMsg != null) {
+            onProgressUpdate(currentPosition, duration)
+            onBack()
         } else if (showControls) {
             showControls = false
         } else {
@@ -636,6 +687,7 @@ fun VideoPlayer(
             .fillMaxSize()
             .background(Color.Black)
             .focusRequester(playerFocusRequester)
+            .focusProperties { canFocus = !hasBlockingOverlay }
             .focusable()
             .onPreviewKeyEvent { keyEvent ->
                 val keyCode = keyEvent.nativeKeyEvent.keyCode
@@ -696,7 +748,8 @@ fun VideoPlayer(
                     showDrmDialog ||
                     showCastDialog ||
                     showSpeedMenu ||
-                    showAspectMenu
+                    showAspectMenu ||
+                    errorMsg != null
 
                 if (isBackKey) {
                     if (showSubtitlesDialog || showDrmDialog || showCastDialog) {
@@ -711,6 +764,9 @@ fun VideoPlayer(
                             showSpeedMenu = false
                             showAspectMenu = false
                             lastInteractionTimestamp = System.currentTimeMillis()
+                        } else if (errorMsg != null) {
+                            onProgressUpdate(currentPosition, duration)
+                            onBack()
                         } else if (showControls) {
                             showControls = false
                         } else {
@@ -894,7 +950,7 @@ fun VideoPlayer(
                     showDrmDialog = false
                     showCastDialog = false
                     showSpeedMenu = false
-                } else {
+                } else if (errorMsg == null) {
                     showControls = !showControls
                     if (showControls) {
                         lastInteractionTimestamp = System.currentTimeMillis()
@@ -1091,18 +1147,19 @@ fun VideoPlayer(
             ) {
                 Icon(
                     imageVector = Icons.Default.Error,
-                    contentDescription = null,
-                    tint = Color.Red,
+                    contentDescription = "Error de reproducción",
+                    tint = Color(0xFFEF4444),
                     modifier = Modifier.size(48.dp)
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = errorMsg ?: "Error de reproducción",
-                    color = Color.Red,
-                    fontSize = 15.sp
+                    color = Color(0xFFFCA5A5),
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                Spacer(modifier = Modifier.height(18.dp))
+                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
                     TvButton(
                         onClick = {
                             errorMsg = null
@@ -1110,17 +1167,48 @@ fun VideoPlayer(
                             retryCount = 0
                             playerViewModel.retryPlayback(context)
                         },
+                        focusRequester = retryErrorFocusRequester,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 130.dp, minHeight = 48.dp)
+                            .testTag("player_error_retry_button")
+                            .focusProperties {
+                                right = backErrorFocusRequester
+                                next = backErrorFocusRequester
+                                up = retryErrorFocusRequester
+                                down = retryErrorFocusRequester
+                            },
                         containerColor = Color(0xFF9B5FDE),
                         shape = RoundedCornerShape(8.dp)
                     ) { isFocused ->
-                        Text("Reintentar", color = if (isFocused) TV_FOCUSED_TEXT else Color.White, fontWeight = if (isFocused) FontWeight.ExtraBold else FontWeight.Bold)
+                        Text(
+                            text = "Reintentar",
+                            color = if (isFocused) TV_FOCUSED_TEXT else Color.White,
+                            fontWeight = if (isFocused) FontWeight.ExtraBold else FontWeight.Bold
+                        )
                     }
                     TvButton(
-                        onClick = onBack,
+                        onClick = {
+                            onProgressUpdate(currentPosition, duration)
+                            onBack()
+                        },
+                        focusRequester = backErrorFocusRequester,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 130.dp, minHeight = 48.dp)
+                            .testTag("player_error_back_button")
+                            .focusProperties {
+                                left = retryErrorFocusRequester
+                                previous = retryErrorFocusRequester
+                                up = backErrorFocusRequester
+                                down = backErrorFocusRequester
+                            },
                         containerColor = Color.DarkGray,
                         shape = RoundedCornerShape(8.dp)
                     ) { isFocused ->
-                        Text("Volver", color = if (isFocused) TV_FOCUSED_TEXT else Color.White, fontWeight = if (isFocused) FontWeight.ExtraBold else FontWeight.Bold)
+                        Text(
+                            text = "Volver",
+                            color = if (isFocused) TV_FOCUSED_TEXT else Color.White,
+                            fontWeight = if (isFocused) FontWeight.ExtraBold else FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -1128,7 +1216,7 @@ fun VideoPlayer(
 
         // CUSTOM HUD OVERLAYS
         AnimatedVisibility(
-            visible = showControls && errorMsg == null,
+            visible = showControls && !hasBlockingOverlay,
             enter = fadeIn() + slideInVertically { -it },
             exit = fadeOut() + slideOutVertically { -it },
             modifier = Modifier.align(Alignment.TopCenter)
@@ -1322,7 +1410,7 @@ fun VideoPlayer(
 
         // BOTTOM HUD PANEL
         AnimatedVisibility(
-            visible = showControls && errorMsg == null,
+            visible = showControls && !hasBlockingOverlay,
             enter = fadeIn() + slideInVertically { it },
             exit = fadeOut() + slideOutVertically { it },
             modifier = Modifier.align(Alignment.BottomCenter)
@@ -1868,7 +1956,7 @@ fun VideoPlayer(
             )
         }
 
-        // ─── OVERLAY LATERAL DE AUDIO MULTI-IDIOMA ─────────────────────────────
+        // ─── OVERLAY CENTRADO DE AUDIO MULTI-IDIOMA ───────────────────────────
         AudioTrackDialog(
             visible = showAudioDialog,
             playerViewModel = playerViewModel,
@@ -1876,12 +1964,10 @@ fun VideoPlayer(
                 showAudioDialog = false
                 lastInteractionTimestamp = System.currentTimeMillis()
             },
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxHeight()
+            modifier = Modifier.align(Alignment.Center)
         )
 
-        // ─── OVERLAY LATERAL DE SUBTÍTULOS ────────────────────────────────────
+        // ─── OVERLAY CENTRADO DE SUBTÍTULOS ──────────────────────────────────
         SubtitlePickerDialog(
             visible = showSubtitlesDialog,
             playerViewModel = playerViewModel,
@@ -1898,12 +1984,10 @@ fun VideoPlayer(
                 lastInteractionTimestamp = System.currentTimeMillis()
             },
             onCloseControls = { showControls = false },
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxHeight()
+            modifier = Modifier.align(Alignment.Center)
         )
 
-        // ─── OVERLAY LATERAL DE CONFIGURACIÓN DRM ─────────────────────────────
+        // ─── OVERLAY CENTRADO DE CONFIGURACIÓN DRM ───────────────────────────
         PlayerDrmOverlay(
             visible = showDrmDialog,
             activeDrmLicenseUrl = activeDrmLicenseUrl,
@@ -1912,12 +1996,10 @@ fun VideoPlayer(
                 showDrmDialog = false
                 lastInteractionTimestamp = System.currentTimeMillis()
             },
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxHeight()
+            modifier = Modifier.align(Alignment.Center)
         )
 
-        // ─── OVERLAY LATERAL DE TRANSMISIÓN A TV / CHROMECAST ─────────────────
+        // ─── OVERLAY CENTRADO DE TRANSMISIÓN A TV / CHROMECAST ───────────────
         PlayerCastOverlay(
             visible = showCastDialog,
             src = src,
@@ -1929,9 +2011,7 @@ fun VideoPlayer(
                 showCastDialog = false
                 lastInteractionTimestamp = System.currentTimeMillis()
             },
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxHeight()
+            modifier = Modifier.align(Alignment.Center)
         )
     }
 }

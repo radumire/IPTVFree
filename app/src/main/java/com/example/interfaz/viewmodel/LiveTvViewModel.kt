@@ -8,6 +8,10 @@ import com.example.motor.config.PlayerSettings
 import com.example.motor.config.Playlist
 import com.example.motor.db.FavoriteItem
 import com.example.motor.db.IptvItem
+import com.example.motor.epg.EpgIndex
+import com.example.motor.epg.EpgParserUtils
+import com.example.motor.epg.EpgProgram
+import com.example.motor.epg.EpgRepository
 import com.example.motor.parser.RobustDns
 import com.example.motor.repository.IptvRepository
 import com.example.motor.repository.MediaCacheRepository
@@ -48,6 +52,7 @@ class LiveTvViewModel(application: Application) : AndroidViewModel(application) 
     private val sessionRepo = PortalSessionRepository.getInstance(application)
     private val iptvRepo = IptvRepository.getInstance(application, sessionRepo)
     private val mediaCacheRepo = MediaCacheRepository.getInstance(application)
+    private val epgRepo = EpgRepository.getInstance(application, sessionRepo)
 
     private val _uiState = MutableStateFlow(LiveTvState())
     val uiState: StateFlow<LiveTvState> = _uiState.asStateFlow()
@@ -81,6 +86,15 @@ class LiveTvViewModel(application: Application) : AndroidViewModel(application) 
     private val _isParentalUnlocked = MutableStateFlow(false)
     val isParentalUnlocked: StateFlow<Boolean> = _isParentalUnlocked.asStateFlow()
 
+    private val _epgIndex = MutableStateFlow(EpgIndex.empty())
+    val epgIndex: StateFlow<EpgIndex> = _epgIndex.asStateFlow()
+
+    private val _isLoadingEpg = MutableStateFlow(false)
+    val isLoadingEpg: StateFlow<Boolean> = _isLoadingEpg.asStateFlow()
+
+    private val _epgError = MutableStateFlow<String?>(null)
+    val epgError: StateFlow<String?> = _epgError.asStateFlow()
+
     fun unlockParentalSession() {
         _isParentalUnlocked.value = true
     }
@@ -91,6 +105,7 @@ class LiveTvViewModel(application: Application) : AndroidViewModel(application) 
 
     private var channelCheckJob: Job? = null
     private var tvLoadJob: Job? = null
+    private var epgLoadJob: Job? = null
 
     private var playlistGeneration = 0
     private var lastLoadedPlaylistId: Long? = null
@@ -154,6 +169,10 @@ class LiveTvViewModel(application: Application) : AndroidViewModel(application) 
         if (oldId != newId) {
             cancelChannelCheck()
             clearChannelCheckResults()
+            epgLoadJob?.cancel()
+            _isLoadingEpg.value = false
+            _epgError.value = null
+            _epgIndex.value = EpgIndex.empty()
             _isParentalUnlocked.value = false
             _liveChannels.value = emptyMap()
         }
@@ -161,6 +180,10 @@ class LiveTvViewModel(application: Application) : AndroidViewModel(application) 
         if (pl == null) {
             cancelChannelCheck()
             clearChannelCheckResults()
+            epgLoadJob?.cancel()
+            _isLoadingEpg.value = false
+            _epgError.value = null
+            _epgIndex.value = EpgIndex.empty()
             lastLoadedPlaylistId = null
             Log.d(TAG, "LIVETV_SWITCH: [Gen $generation] Cleared live channels (active playlist is null)")
             return
@@ -183,11 +206,61 @@ class LiveTvViewModel(application: Application) : AndroidViewModel(application) 
                 _liveChannels.value = cachedData
                 lastLoadedPlaylistId = pl.id
                 Log.d(TAG, "LIVETV_SWITCH: [Gen $generation] Successfully loaded ${cachedData.values.sumOf { it.size }} channels across ${cachedData.size} categories for playlist ${pl.id}")
+                loadEpgForPlaylistIfNeeded(forceRefresh = false)
             } else {
                 lastLoadedPlaylistId = pl.id
                 Log.d(TAG, "LIVETV_SWITCH: [Gen $generation] No TV cache found for playlist ${pl.id}")
             }
         }
+    }
+
+    fun loadEpgForPlaylistIfNeeded(forceRefresh: Boolean = false) {
+        val pl = sessionRepo.activePlaylist.value ?: return
+        val todayKey = EpgParserUtils.dayKey()
+        val currentIdx = _epgIndex.value
+        if (!forceRefresh && !currentIdx.isEmpty() && currentIdx.dayKey == todayKey) {
+            return
+        }
+        if (_isLoadingEpg.value && !forceRefresh) {
+            return
+        }
+        epgLoadJob?.cancel()
+        val targetPlaylistId = pl.id
+        epgLoadJob = viewModelScope.launch(Dispatchers.IO) {
+            _isLoadingEpg.value = true
+            _epgError.value = null
+            try {
+                val visibleChannels = _liveChannels.value.values
+                    .flatten()
+                    .distinctBy { getChannelCheckKey(it) }
+                val index = epgRepo.loadTodayEpg(
+                    playlist = pl,
+                    visibleChannels = visibleChannels,
+                    forceRefresh = forceRefresh
+                )
+                if (sessionRepo.activePlaylist.value?.id == targetPlaylistId) {
+                    _epgIndex.value = index
+                    if (index.isEmpty()) {
+                        _epgError.value = "El proveedor no publicó programación EPG para hoy"
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Error loading EPG: ${e.message}")
+                if (sessionRepo.activePlaylist.value?.id == targetPlaylistId) {
+                    _epgError.value = e.message ?: "No se pudo descargar la guía EPG"
+                }
+            } finally {
+                if (sessionRepo.activePlaylist.value?.id == targetPlaylistId) {
+                    _isLoadingEpg.value = false
+                }
+            }
+        }
+    }
+
+    fun getTodayProgramsForChannel(channel: IptvItem): List<EpgProgram> {
+        return EpgParserUtils.findProgramsForChannel(channel, _epgIndex.value)
     }
 
     fun updateLiveChannels(channels: Map<String, List<IptvItem>>) {
@@ -666,5 +739,6 @@ class LiveTvViewModel(application: Application) : AndroidViewModel(application) 
     override fun onCleared() {
         super.onCleared()
         cancelChannelCheck()
+        epgLoadJob?.cancel()
     }
 }

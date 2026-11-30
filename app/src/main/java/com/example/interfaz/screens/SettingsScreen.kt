@@ -687,14 +687,8 @@ fun SettingsScreen(
                         items(THEMES_LIST) { th ->
                             val isSel = currentProfile?.themeId == th.id
                             var isThemeFocused by remember { mutableStateOf(false) }
-                            val glassTileBrush = remember {
-                                androidx.compose.ui.graphics.Brush.linearGradient(
-                                    colors = listOf(
-                                        Color(0xFF141B29),
-                                        Color(0xFF23304A),
-                                        Color(0xFF182236)
-                                    )
-                                )
+                            val glassTileBrush = remember(th.id) {
+                                com.example.interfaz.glassPreviewTileBrush(th)
                             }
                             Box(
                                 modifier = Modifier

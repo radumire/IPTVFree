@@ -124,9 +124,7 @@ class PlayerOverlaysAndSubtitlesTest {
                     langSetting = "es",
                     headers = emptyMap(),
                     onDismiss = { dismissed = true },
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .fillMaxHeight()
+                    modifier = Modifier.align(Alignment.Center)
                 )
             }
         }
@@ -224,9 +222,7 @@ class PlayerOverlaysAndSubtitlesTest {
                     visible = true,
                     playerViewModel = viewModel,
                     onDismiss = { dismissed = true },
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .fillMaxHeight()
+                    modifier = Modifier.align(Alignment.Center)
                 )
             }
         }
@@ -255,9 +251,7 @@ class PlayerOverlaysAndSubtitlesTest {
                     activeDrmLicenseUrl = "https://initial.example/drm",
                     onApplyLicenseUrl = { appliedLicense = it },
                     onDismiss = { drmVisible = false },
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .fillMaxHeight()
+                    modifier = Modifier.align(Alignment.Center)
                 )
                 PlayerCastOverlay(
                     visible = castVisible,
@@ -267,9 +261,7 @@ class PlayerOverlaysAndSubtitlesTest {
                     langSetting = "es",
                     headers = emptyMap(),
                     onDismiss = { castVisible = false },
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .fillMaxHeight()
+                    modifier = Modifier.align(Alignment.Center)
                 )
             }
         }

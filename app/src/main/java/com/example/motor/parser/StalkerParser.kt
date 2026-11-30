@@ -4,6 +4,9 @@ import android.util.Log
 import com.example.motor.db.IptvItem
 import com.example.motor.db.SeriesEpisode
 import com.example.motor.db.SeriesSeason
+import com.example.motor.epg.EpgParserUtils
+import com.example.motor.epg.EpgProgram
+import com.example.motor.epg.ParsedXmltvData
 import com.example.motor.config.StalkerDevice
 import com.example.motor.repository.PortalSessionRepository
 import com.squareup.moshi.Moshi
@@ -3847,5 +3850,135 @@ object StalkerParser {
             Log.w(TAG, "Stalker watchdog ping transient error: ${e.message}")
             true
         }
+    }
+
+    /**
+     * Fetches today's EPG schedule from a Stalker/Ministra portal via `get_epg_info`.
+     */
+    suspend fun fetchStalkerTodayEpg(
+        host: String,
+        mac: String,
+        device: StalkerDevice,
+        startOfDayMillis: Long,
+        endOfDayMillis: Long,
+        existingSession: Map<String, Any>? = null,
+        playlistId: Long? = null
+    ): ParsedXmltvData = withContext(Dispatchers.IO) {
+        val sessionMap = existingSession ?: performStalkerHandshake(host, mac, device, playlistId = playlistId)
+        val macClean = sessionMap["mac"] as? String ?: mac
+        val activeDevice = (sessionMap["device"] as? StalkerDevice) ?: device
+        val catalogSession = StalkerCatalogSession(
+            host = host,
+            mac = macClean,
+            initialSession = sessionMap + ("device" to activeDevice)
+        )
+
+        val programsByChannel = LinkedHashMap<String, MutableList<EpgProgram>>()
+        val displayNames = LinkedHashMap<String, MutableList<String>>()
+
+        fun parseProgramMap(fallbackChannelId: String?, rawMap: Map<*, *>) {
+            val chId = rawMap["ch_id"]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                ?: rawMap["channel_id"]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                ?: fallbackChannelId?.trim().orEmpty()
+            if (chId.isEmpty()) return
+
+            val chName = rawMap["ch_name"]?.toString()?.trim()
+                ?: rawMap["channel_name"]?.toString()?.trim()
+            if (!chName.isNullOrEmpty()) {
+                val names = displayNames.getOrPut(chId) { ArrayList(1) }
+                if (!names.contains(chName)) names.add(chName)
+            }
+
+            val title = rawMap["name"]?.toString()?.trim()
+                ?: rawMap["title"]?.toString()?.trim()
+                ?: return
+            if (title.isEmpty()) return
+
+            val startMs = EpgParserUtils.parseTimestamp(rawMap["start_timestamp"]?.toString())
+                ?: EpgParserUtils.parseTimestamp(rawMap["time"]?.toString())
+                ?: EpgParserUtils.parseTimestamp(rawMap["start"]?.toString())
+                ?: return
+
+            val durationSec = rawMap["duration"]?.toString()?.toLongOrNull()
+            val stopMs = EpgParserUtils.parseTimestamp(rawMap["stop_timestamp"]?.toString())
+                ?: EpgParserUtils.parseTimestamp(rawMap["time_to"]?.toString())
+                ?: EpgParserUtils.parseTimestamp(rawMap["stop"]?.toString())
+                ?: durationSec?.let { if (it > 0) startMs + it * 1000L else null }
+                ?: (startMs + 30 * 60 * 1000L)
+
+            if (stopMs <= startOfDayMillis || startMs >= endOfDayMillis) return
+
+            val desc = rawMap["descr"]?.toString()?.trim()
+                ?: rawMap["description"]?.toString()?.trim()
+                ?: rawMap["info"]?.toString()?.trim()
+                ?: ""
+            val category = rawMap["category"]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                ?: rawMap["genre"]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+
+            programsByChannel.getOrPut(chId) { ArrayList() }.add(
+                EpgProgram(
+                    channelId = chId,
+                    title = title,
+                    description = desc,
+                    startMillis = startMs,
+                    endMillis = stopMs,
+                    category = category
+                )
+            )
+        }
+
+        val attempts = listOf(
+            "type=itv&action=get_epg_info&period=24",
+            "type=itv&action=get_epg_info&period=12",
+            "type=itv&action=get_epg_info&period=6"
+        )
+
+        for (params in attempts) {
+            currentCoroutineContext().ensureActive()
+            try {
+                val parsed = catalogSession.requestParsed(params, maxRetries = 1)
+                val jsObj = parsed["js"] ?: parsed
+                val rootCandidate = if (jsObj is Map<*, *> && jsObj["data"] != null) jsObj["data"] else jsObj
+
+                when (rootCandidate) {
+                    is Map<*, *> -> {
+                        for ((key, value) in rootCandidate) {
+                            val chKey = key?.toString()?.trim()
+                            when (value) {
+                                is List<*> -> {
+                                    for (entry in value) {
+                                        (entry as? Map<*, *>)?.let { parseProgramMap(chKey, it) }
+                                    }
+                                }
+                                is Map<*, *> -> {
+                                    if (value.containsKey("name") || value.containsKey("title")) {
+                                        parseProgramMap(chKey, value)
+                                    } else {
+                                        for (subVal in value.values) {
+                                            (subVal as? Map<*, *>)?.let { parseProgramMap(chKey, it) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    is List<*> -> {
+                        for (entry in rootCandidate) {
+                            (entry as? Map<*, *>)?.let { parseProgramMap(null, it) }
+                        }
+                    }
+                }
+
+                if (programsByChannel.isNotEmpty()) break
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Log.w(TAG, "Stalker EPG attempt failed ($params): ${e.message}")
+            }
+        }
+
+        ParsedXmltvData(
+            programsByChannelId = programsByChannel,
+            channelDisplayNames = displayNames
+        )
     }
 }

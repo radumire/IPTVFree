@@ -34,19 +34,29 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +66,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.motor.db.IptvItem
 import com.example.motor.sports.matcher.dedupIdentityKey
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * Overlay semitransparente lateral que muestra los canales de la categoría seleccionada
@@ -81,7 +93,8 @@ fun PlayerChannelsOverlay(
         modifier = modifier
     ) {
         val listState = rememberLazyListState()
-        val initialFocusRequester = remember { FocusRequester() }
+        val scope = rememberCoroutineScope()
+        val itemFocusRequesters = remember(channels) { HashMap<Int, FocusRequester>() }
 
         val currentChannelIndex = remember(channels, currentChannel, currentChannelUrl, currentChannelName) {
             if (currentChannel != null) {
@@ -125,14 +138,47 @@ fun PlayerChannelsOverlay(
         }
 
         val targetInitialIndex = currentChannelIndex.coerceAtLeast(0)
+        var lastFocusedIndex by remember(visible, targetInitialIndex) { mutableIntStateOf(targetInitialIndex) }
+        var navTargetIndex by remember(visible, targetInitialIndex) { mutableIntStateOf(targetInitialIndex) }
+        var navJob by remember { mutableStateOf<Job?>(null) }
+
+        val navigateToIndex: (Int) -> Unit = { desiredIndex ->
+            if (channels.isNotEmpty()) {
+                val clamped = desiredIndex.coerceIn(0, channels.lastIndex)
+                navTargetIndex = clamped
+                navJob?.cancel()
+                navJob = scope.launch {
+                    val layoutInfo = listState.layoutInfo
+                    val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == clamped }
+                    if (visibleItem == null) {
+                        listState.scrollToItem(clamped)
+                        withFrameNanos { }
+                    } else if (visibleItem.offset < 0) {
+                        listState.scrollBy(visibleItem.offset.toFloat())
+                        withFrameNanos { }
+                    } else {
+                        val itemBottom = visibleItem.offset + visibleItem.size
+                        if (itemBottom > layoutInfo.viewportEndOffset) {
+                            listState.scrollBy((itemBottom - layoutInfo.viewportEndOffset).toFloat())
+                            withFrameNanos { }
+                        }
+                    }
+                    try {
+                        itemFocusRequesters[clamped]?.requestFocus()
+                    } catch (_: Exception) {}
+                }
+            }
+        }
 
         // Hacer auto-scroll y solicitar foco al canal actual cuando se abra la lista
-        LaunchedEffect(visible, targetInitialIndex) {
+        LaunchedEffect(visible) {
             if (visible && channels.isNotEmpty()) {
-                listState.scrollToItem(targetInitialIndex)
+                val scrollAnchor = (targetInitialIndex - 1).coerceAtLeast(0)
+                listState.scrollToItem(scrollAnchor)
                 kotlinx.coroutines.delay(120L)
                 try {
-                    initialFocusRequester.requestFocus()
+                    val requester = itemFocusRequesters.getOrPut(targetInitialIndex) { FocusRequester() }
+                    requester.requestFocus()
                 } catch (_: Exception) {}
             }
         }
@@ -142,6 +188,26 @@ fun PlayerChannelsOverlay(
                 .width(320.dp)
                 .fillMaxHeight()
                 .padding(top = 16.dp, bottom = 16.dp, end = 16.dp)
+                .onPreviewKeyEvent { keyEvent ->
+                    val keyCode = keyEvent.nativeKeyEvent.keyCode
+                    val isUp = keyEvent.key == Key.DirectionUp || keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP
+                    val isDown = keyEvent.key == Key.DirectionDown || keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+                    val isLeft = keyEvent.key == Key.DirectionLeft || keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT
+                    val isRight = keyEvent.key == Key.DirectionRight || keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+                    if (isLeft || isRight) {
+                        true
+                    } else if (isUp || isDown) {
+                        // Fallback if no list item holds focus yet (e.g. during opening animation)
+                        if (keyEvent.type == KeyEventType.KeyDown && channels.isNotEmpty()) {
+                            val anchor = if (navJob?.isActive == true) navTargetIndex else lastFocusedIndex
+                            val step = if (isUp) -1 else 1
+                            navigateToIndex(anchor + step)
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }
                 .clip(RoundedCornerShape(14.dp))
                 .background(
                     Brush.verticalGradient(
@@ -205,6 +271,7 @@ fun PlayerChannelsOverlay(
                         onClick = onDismiss,
                         modifier = Modifier
                             .size(30.dp)
+                            .focusProperties { canFocus = false }
                             .clip(CircleShape)
                             .background(Color(0xFF9B5FDE).copy(alpha = 0.20f))
                             .border(0.8.dp, Color(0xFFB07FEE).copy(alpha = 0.35f), CircleShape)
@@ -262,25 +329,57 @@ fun PlayerChannelsOverlay(
                             Color(0xFFB07FEE).copy(alpha = 0.18f)
                         }
 
-                        val requester = if (index == targetInitialIndex) {
-                            initialFocusRequester
-                        } else {
-                            null
+                        val itemRequester = remember(channels, index) {
+                            itemFocusRequesters.getOrPut(index) { FocusRequester() }
                         }
 
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("player_overlay_channel_$index")
-                                .then(
-                                    if (requester != null) Modifier.focusRequester(requester) else Modifier
-                                )
+                                .focusRequester(itemRequester)
+                                .onPreviewKeyEvent { keyEvent ->
+                                    val keyCode = keyEvent.nativeKeyEvent.keyCode
+                                    val isUp = keyEvent.key == Key.DirectionUp || keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP
+                                    val isDown = keyEvent.key == Key.DirectionDown || keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+                                    val isLeft = keyEvent.key == Key.DirectionLeft || keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT
+                                    val isRight = keyEvent.key == Key.DirectionRight || keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+
+                                    if (keyEvent.type == KeyEventType.KeyDown) {
+                                        when {
+                                            isUp -> {
+                                                val baseIdx = if (navJob?.isActive == true) navTargetIndex else index
+                                                navigateToIndex(baseIdx - 1)
+                                                true
+                                            }
+                                            isDown -> {
+                                                val baseIdx = if (navJob?.isActive == true) navTargetIndex else index
+                                                navigateToIndex(baseIdx + 1)
+                                                true
+                                            }
+                                            isLeft || isRight -> true
+                                            else -> false
+                                        }
+                                    } else if (keyEvent.type == KeyEventType.KeyUp) {
+                                        isUp || isDown || isLeft || isRight
+                                    } else {
+                                        false
+                                    }
+                                }
                                 .tvCardFocusable(
                                     shape = RoundedCornerShape(10.dp),
                                     scaleFocused = 1.02f,
                                     elevationFocused = 4.dp,
                                     unfocusedBorderColor = itemBorderColor,
-                                    onFocusChange = { isItemFocused = it },
+                                    onFocusChange = { focused ->
+                                        isItemFocused = focused
+                                        if (focused) {
+                                            lastFocusedIndex = index
+                                            if (navJob?.isActive != true) {
+                                                navTargetIndex = index
+                                            }
+                                        }
+                                    },
                                     onClick = { onSelectChannel(channel) }
                                 )
                                 .background(itemBg)

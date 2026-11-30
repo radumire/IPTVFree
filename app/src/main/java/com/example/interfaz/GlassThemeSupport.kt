@@ -15,31 +15,120 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.parseHexColor
 
+private data class GlassPalette(
+    val bgColors: List<Color>,
+    val ribbon1Colors: List<Color>,
+    val ribbon2Colors: List<Color>,
+    val panelBottomTint: Color,
+    val surfaceBarTop: Color,
+    val surfaceBarBottom: Color,
+    val dialogContainer: Color,
+    val modalBg: Color,
+    val fieldContainer: Color
+)
+
+private val DefaultGlassPalette = GlassPalette(
+    bgColors = listOf(Color(0xFF141B29), Color(0xFF1E263B), Color(0xFF151C2B)),
+    ribbon1Colors = listOf(
+        Color(0xFFFFC78E).copy(alpha = 0.14f),
+        Color(0xFFFFFFFF).copy(alpha = 0.10f),
+        Color(0xFF9AC2FF).copy(alpha = 0.14f)
+    ),
+    ribbon2Colors = listOf(
+        Color(0xFFFFB878).copy(alpha = 0.10f),
+        Color(0xFFDDE9FF).copy(alpha = 0.08f),
+        Color(0xFF7CA7E8).copy(alpha = 0.10f)
+    ),
+    panelBottomTint = Color(0xFFC5D5F0),
+    surfaceBarTop = Color(0xFF28344E).copy(alpha = 0.44f),
+    surfaceBarBottom = Color(0xFF1A2338).copy(alpha = 0.34f),
+    dialogContainer = Color(0xFF1A2236).copy(alpha = 0.88f),
+    modalBg = Color(0xFF161E30).copy(alpha = 0.92f),
+    fieldContainer = Color(0xFF0E1422).copy(alpha = 0.72f)
+)
+
+private val BlueGlassPalette = GlassPalette(
+    bgColors = listOf(Color(0xFF0A1630), Color(0xFF132C5C), Color(0xFF0B1A38)),
+    ribbon1Colors = listOf(
+        Color(0xFF60A5FA).copy(alpha = 0.16f),
+        Color(0xFFFFFFFF).copy(alpha = 0.11f),
+        Color(0xFF38BDF8).copy(alpha = 0.15f)
+    ),
+    ribbon2Colors = listOf(
+        Color(0xFF3B82F6).copy(alpha = 0.12f),
+        Color(0xFFBAE6FD).copy(alpha = 0.09f),
+        Color(0xFF6366F1).copy(alpha = 0.11f)
+    ),
+    panelBottomTint = Color(0xFF93C5FD),
+    surfaceBarTop = Color(0xFF1A3A70).copy(alpha = 0.46f),
+    surfaceBarBottom = Color(0xFF0E2348).copy(alpha = 0.36f),
+    dialogContainer = Color(0xFF102448).copy(alpha = 0.90f),
+    modalBg = Color(0xFF0C1C3A).copy(alpha = 0.93f),
+    fieldContainer = Color(0xFF071226).copy(alpha = 0.74f)
+)
+
+private val OrangeGlassPalette = GlassPalette(
+    bgColors = listOf(Color(0xFF211108), Color(0xFF3A1D0D), Color(0xFF241209)),
+    ribbon1Colors = listOf(
+        Color(0xFFFB923C).copy(alpha = 0.16f),
+        Color(0xFFFFF7ED).copy(alpha = 0.10f),
+        Color(0xFFF59E0B).copy(alpha = 0.14f)
+    ),
+    ribbon2Colors = listOf(
+        Color(0xFFEA580C).copy(alpha = 0.12f),
+        Color(0xFFFED7AA).copy(alpha = 0.08f),
+        Color(0xFFFBBF24).copy(alpha = 0.11f)
+    ),
+    panelBottomTint = Color(0xFFFDBA74),
+    surfaceBarTop = Color(0xFF5A2A12).copy(alpha = 0.46f),
+    surfaceBarBottom = Color(0xFF38190A).copy(alpha = 0.36f),
+    dialogContainer = Color(0xFF33190B).copy(alpha = 0.90f),
+    modalBg = Color(0xFF291409).copy(alpha = 0.93f),
+    fieldContainer = Color(0xFF1A0C05).copy(alpha = 0.74f)
+)
+
+private fun glassPaletteFor(theme: AppThemeColors): GlassPalette {
+    return when (theme.id) {
+        "glass_blue" -> BlueGlassPalette
+        "glass_orange" -> OrangeGlassPalette
+        else -> DefaultGlassPalette
+    }
+}
+
+fun glassPreviewTileBrush(theme: AppThemeColors): Brush {
+    return when (theme.id) {
+        "glass_blue" -> Brush.linearGradient(
+            colors = listOf(Color(0xFF0A1630), Color(0xFF1B448A), Color(0xFF0F2550))
+        )
+        "glass_orange" -> Brush.linearGradient(
+            colors = listOf(Color(0xFF241208), Color(0xFF8C3B10), Color(0xFF3A1C0C))
+        )
+        else -> Brush.linearGradient(
+            colors = listOf(Color(0xFF141B29), Color(0xFF23304A), Color(0xFF182236))
+        )
+    }
+}
+
 /**
  * Applies the active theme's full-screen background.
  * For solid color themes, preserves the exact flat background color.
- * For the Glass theme ("glass"), paints a smooth pre-blurred ambient bokeh & aurora backdrop
- * with warm amber, cool violet-slate, steel-blue glows, and subtle flowing light ribbons.
+ * For Glass themes ("glass", "glass_blue", "glass_orange"), paints a smooth atmospheric gradient
+ * with subtle flowing aurora light ribbons.
  */
 fun Modifier.themeBackground(theme: AppThemeColors): Modifier {
     if (!theme.isGlass) {
         return this.background(parseHexColor(theme.bg))
     }
+    val palette = glassPaletteFor(theme)
     return this.drawBehind {
-        // Deep slate-navy atmospheric base (matching dark outer glass backdrop)
         drawRect(
             brush = Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFF141B29),
-                    Color(0xFF1E263B),
-                    Color(0xFF151C2B)
-                ),
+                colors = palette.bgColors,
                 start = Offset.Zero,
                 end = Offset(size.width, size.height)
             )
         )
 
-        // Subtle sweeping luminous aurora light ribbons behind glass panels
         val ribbon1 = Path().apply {
             moveTo(-size.width * 0.05f, size.height * 0.88f)
             cubicTo(
@@ -51,11 +140,7 @@ fun Modifier.themeBackground(theme: AppThemeColors): Modifier {
         drawPath(
             path = ribbon1,
             brush = Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFFFFC78E).copy(alpha = 0.14f),
-                    Color(0xFFFFFFFF).copy(alpha = 0.10f),
-                    Color(0xFF9AC2FF).copy(alpha = 0.14f)
-                ),
+                colors = palette.ribbon1Colors,
                 start = Offset(0f, size.height),
                 end = Offset(size.width, 0f)
             ),
@@ -73,11 +158,7 @@ fun Modifier.themeBackground(theme: AppThemeColors): Modifier {
         drawPath(
             path = ribbon2,
             brush = Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFFFFB878).copy(alpha = 0.10f),
-                    Color(0xFFDDE9FF).copy(alpha = 0.08f),
-                    Color(0xFF7CA7E8).copy(alpha = 0.10f)
-                ),
+                colors = palette.ribbon2Colors,
                 start = Offset(0f, size.height),
                 end = Offset(size.width, size.height * 0.4f)
             ),
@@ -87,7 +168,7 @@ fun Modifier.themeBackground(theme: AppThemeColors): Modifier {
 }
 
 /**
- * Adds a frosted glass gradient sheen and thin specular white border when the Glass theme is active.
+ * Adds a frosted glass gradient sheen and thin specular white border when a Glass theme is active.
  * For non-glass themes, returns the modifier unchanged.
  */
 fun Modifier.glassPanelOverlay(
@@ -99,6 +180,7 @@ fun Modifier.glassPanelOverlay(
     borderWidth: Dp = 1.dp
 ): Modifier {
     if (!theme.isGlass) return this
+    val palette = glassPaletteFor(theme)
     val topAlpha = when {
         isFocused -> 0.28f
         isSelected -> 0.24f
@@ -115,7 +197,7 @@ fun Modifier.glassPanelOverlay(
         Brush.linearGradient(
             colors = listOf(
                 Color.White.copy(alpha = 0.95f),
-                Color(0xFFD6E6FF).copy(alpha = 0.75f)
+                palette.panelBottomTint.copy(alpha = 0.78f)
             )
         )
     } else {
@@ -132,7 +214,7 @@ fun Modifier.glassPanelOverlay(
             brush = Brush.linearGradient(
                 colors = listOf(
                     Color.White.copy(alpha = topAlpha),
-                    Color(0xFFC5D5F0).copy(alpha = bottomAlpha)
+                    palette.panelBottomTint.copy(alpha = bottomAlpha)
                 )
             ),
             shape = shape
@@ -151,12 +233,13 @@ fun Modifier.themeSurfaceBar(
     if (!theme.isGlass) {
         return this.background(parseHexColor(theme.surface).copy(alpha = alpha), shape)
     }
+    val palette = glassPaletteFor(theme)
     return this
         .background(
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFF28344E).copy(alpha = 0.44f),
-                    Color(0xFF1A2338).copy(alpha = 0.34f)
+                    palette.surfaceBarTop,
+                    palette.surfaceBarBottom
                 )
             ),
             shape = shape
@@ -175,7 +258,7 @@ fun Modifier.themeSurfaceBar(
 
 fun glassDialogContainerColor(theme: AppThemeColors): Color {
     return if (theme.isGlass) {
-        Color(0xFF1A2236).copy(alpha = 0.88f)
+        glassPaletteFor(theme).dialogContainer
     } else {
         parseHexColor(theme.surface)
     }
@@ -183,7 +266,7 @@ fun glassDialogContainerColor(theme: AppThemeColors): Color {
 
 fun glassModalBackgroundColor(theme: AppThemeColors): Color {
     return if (theme.isGlass) {
-        Color(0xFF161E30).copy(alpha = 0.92f)
+        glassPaletteFor(theme).modalBg
     } else {
         parseHexColor(theme.bg)
     }
@@ -191,7 +274,7 @@ fun glassModalBackgroundColor(theme: AppThemeColors): Color {
 
 fun glassFieldContainerColor(theme: AppThemeColors): Color {
     return if (theme.isGlass) {
-        Color(0xFF0E1422).copy(alpha = 0.72f)
+        glassPaletteFor(theme).fieldContainer
     } else {
         parseHexColor(theme.bg)
     }

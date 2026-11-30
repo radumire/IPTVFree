@@ -2,17 +2,24 @@ package com.example.interfaz.screens
 
 import android.app.Application
 import android.os.Looper
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.interfaz.THEMES_LIST
@@ -353,5 +360,61 @@ class SportsScreenLoaderTest {
 
         composeTestRule.onNodeWithTag("player_overlay_channel_0").performClick()
         assertEquals(chFirst, selectedChannel)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `PlayerChannelsOverlay dpad up navigates upward without escaping to background button`() {
+        val channels = (0 until 12).map { idx ->
+            IptvItem(name = "Canal $idx", group = "GENERAL", url = "http://live.example/ch_$idx.ts")
+        }
+
+        composeTestRule.setContent {
+            Box(modifier = Modifier.size(800.dp, 360.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(100.dp, 40.dp)
+                        .align(Alignment.TopEnd)
+                        .focusable()
+                )
+                PlayerChannelsOverlay(
+                    visible = true,
+                    categoryName = "General",
+                    channels = channels,
+                    currentChannelName = channels[5].name,
+                    currentChannel = channels[5],
+                    currentChannelUrl = channels[5].url,
+                    onSelectChannel = {},
+                    onDismiss = {},
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                )
+            }
+        }
+        composeTestRule.mainClock.advanceTimeBy(300L)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("player_overlay_channel_5").assertIsFocused()
+
+        // Press DPAD_UP repeatedly from index 5 all the way past index 0
+        for (expected in 4 downTo 0) {
+            composeTestRule.onNodeWithTag("player_overlay_channel_${expected + 1}")
+                .performKeyInput { pressKey(Key.DirectionUp) }
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("player_overlay_channel_$expected").assertIsFocused()
+        }
+
+        // Pressing DPAD_UP again at index 0 must keep focus on channel 0 and never escape
+        composeTestRule.onNodeWithTag("player_overlay_channel_0")
+            .performKeyInput { pressKey(Key.DirectionUp) }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("player_overlay_channel_0").assertIsFocused()
+
+        // Pressing DPAD_DOWN moves down cleanly back to channel 1
+        composeTestRule.onNodeWithTag("player_overlay_channel_0")
+            .performKeyInput { pressKey(Key.DirectionDown) }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("player_overlay_channel_1").assertIsFocused()
     }
 }
