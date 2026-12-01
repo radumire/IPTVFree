@@ -423,6 +423,7 @@ private fun VivoLandscapeTiles(
     val themeCard = remember(theme) { parseHexColor(theme.card) }
     val themeCardHover = remember(theme) { parseHexColor(theme.cardHover) }
     val themeAccent = remember(theme) { parseHexColor(theme.accent) }
+    val isGlass = theme.isGlass
 
     Box(
         modifier = modifier
@@ -457,6 +458,7 @@ private fun VivoLandscapeTiles(
                         themeCard = themeCard,
                         themeCardHover = themeCardHover,
                         themeAccent = themeAccent,
+                        isGlass = isGlass,
                         iconSize = 28.dp,
                         fontSize = 13.sp,
                         modifier = Modifier
@@ -471,6 +473,7 @@ private fun VivoLandscapeTiles(
                         themeCard = themeCard,
                         themeCardHover = themeCardHover,
                         themeAccent = themeAccent,
+                        isGlass = isGlass,
                         iconSize = 18.dp,
                         fontSize = 12.sp,
                         modifier = Modifier
@@ -487,6 +490,7 @@ private fun VivoLandscapeTiles(
                     themeCard = themeCard,
                     themeCardHover = themeCardHover,
                     themeAccent = themeAccent,
+                    isGlass = isGlass,
                     iconSize = 34.dp,
                     fontSize = 14.sp,
                     modifier = Modifier
@@ -502,6 +506,7 @@ private fun VivoLandscapeTiles(
                     themeCard = themeCard,
                     themeCardHover = themeCardHover,
                     themeAccent = themeAccent,
+                    isGlass = isGlass,
                     iconSize = 34.dp,
                     fontSize = 14.sp,
                     modifier = Modifier
@@ -526,6 +531,7 @@ private fun VivoLandscapeTiles(
                     themeCard = themeCard,
                     themeCardHover = themeCardHover,
                     themeAccent = themeAccent,
+                    isGlass = isGlass,
                     iconSize = 20.dp,
                     fontSize = 13.sp,
                     modifier = Modifier
@@ -540,6 +546,7 @@ private fun VivoLandscapeTiles(
                     themeCard = themeCard,
                     themeCardHover = themeCardHover,
                     themeAccent = themeAccent,
+                    isGlass = isGlass,
                     iconSize = 20.dp,
                     fontSize = 13.sp,
                     modifier = Modifier
@@ -566,6 +573,7 @@ private fun VivoTile(
     themeCardHover: Color,
     themeAccent: Color,
     modifier: Modifier = Modifier,
+    isGlass: Boolean = false,
     iconSize: androidx.compose.ui.unit.Dp = 32.dp,
     fontSize: androidx.compose.ui.unit.TextUnit = 14.sp
 ) {
@@ -579,10 +587,17 @@ private fun VivoTile(
     Box(
         modifier = modifier
             .scale(scale)
-            .shadow(
-                elevation = if (isFocused) 8.dp else 2.dp,
-                shape = RoundedCornerShape(12.dp),
-                spotColor = themeAccent
+            .then(
+                if (isFocused || !isGlass) {
+                    Modifier.shadow(
+                        elevation = if (isFocused) 8.dp else 2.dp,
+                        shape = RoundedCornerShape(12.dp),
+                        spotColor = themeAccent,
+                        ambientColor = if (isGlass) themeAccent.copy(alpha = 0.25f) else Color.Black
+                    )
+                } else {
+                    Modifier
+                }
             )
             .clip(RoundedCornerShape(12.dp))
             .background(if (isFocused) themeCardHover else themeCard)
@@ -641,6 +656,7 @@ private fun VivoHorizontalTile(
     themeCardHover: Color,
     themeAccent: Color,
     modifier: Modifier = Modifier,
+    isGlass: Boolean = false,
     iconSize: androidx.compose.ui.unit.Dp = 20.dp,
     fontSize: androidx.compose.ui.unit.TextUnit = 13.sp
 ) {
@@ -654,10 +670,17 @@ private fun VivoHorizontalTile(
     Box(
         modifier = modifier
             .scale(scale)
-            .shadow(
-                elevation = if (isFocused) 8.dp else 2.dp,
-                shape = RoundedCornerShape(12.dp),
-                spotColor = themeAccent
+            .then(
+                if (isFocused || !isGlass) {
+                    Modifier.shadow(
+                        elevation = if (isFocused) 8.dp else 2.dp,
+                        shape = RoundedCornerShape(12.dp),
+                        spotColor = themeAccent,
+                        ambientColor = if (isGlass) themeAccent.copy(alpha = 0.25f) else Color.Black
+                    )
+                } else {
+                    Modifier
+                }
             )
             .clip(RoundedCornerShape(12.dp))
             .background(if (isFocused) themeCardHover else themeCard)
@@ -712,6 +735,7 @@ private fun VivoPortraitTiles(
     val themeCard = remember(theme) { parseHexColor(theme.card) }
     val themeCardHover = remember(theme) { parseHexColor(theme.cardHover) }
     val themeAccent = remember(theme) { parseHexColor(theme.accent) }
+    val isGlass = theme.isGlass
 
     val scrollState = rememberScrollState()
     Column(
@@ -732,6 +756,7 @@ private fun VivoPortraitTiles(
                 themeCard = themeCard,
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
+                isGlass = isGlass,
                 iconSize = 30.dp,
                 fontSize = 13.sp,
                 modifier = Modifier
@@ -745,6 +770,7 @@ private fun VivoPortraitTiles(
                 themeCard = themeCard,
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
+                isGlass = isGlass,
                 iconSize = 30.dp,
                 fontSize = 13.sp,
                 modifier = Modifier
@@ -760,6 +786,7 @@ private fun VivoPortraitTiles(
             themeCard = themeCard,
             themeCardHover = themeCardHover,
             themeAccent = themeAccent,
+            isGlass = isGlass,
             iconSize = 30.dp,
             fontSize = 13.sp,
             modifier = Modifier
@@ -778,6 +805,7 @@ private fun VivoPortraitTiles(
                 themeCard = themeCard,
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
+                isGlass = isGlass,
                 iconSize = 18.dp,
                 fontSize = 12.sp,
                 modifier = Modifier
@@ -791,6 +819,7 @@ private fun VivoPortraitTiles(
                 themeCard = themeCard,
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
+                isGlass = isGlass,
                 iconSize = 18.dp,
                 fontSize = 12.sp,
                 modifier = Modifier
@@ -806,6 +835,7 @@ private fun VivoPortraitTiles(
             themeCard = themeCard,
             themeCardHover = themeCardHover,
             themeAccent = themeAccent,
+            isGlass = isGlass,
             iconSize = 18.dp,
             fontSize = 12.sp,
             modifier = Modifier

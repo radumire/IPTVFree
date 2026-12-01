@@ -179,7 +179,8 @@ fun ClassicTvHomeScreen(
                     themeCard = themeCard,
                     themeCardHover = themeCardHover,
                     themeAccent = themeAccent,
-                    themeSurface = themeSurface
+                    themeSurface = themeSurface,
+                    isGlass = theme.isGlass
                 )
             } else {
                 // Primary widescreen landscape TV launcher layout
@@ -191,7 +192,8 @@ fun ClassicTvHomeScreen(
                     themeCardHover = themeCardHover,
                     themeAccent = themeAccent,
                     themeSurface = themeSurface,
-                    isMobile = isMobile
+                    isMobile = isMobile,
+                    isGlass = theme.isGlass
                 )
             }
         }
@@ -330,7 +332,8 @@ private fun LandscapeSymmetricLayout(
     themeCardHover: Color,
     themeAccent: Color,
     themeSurface: Color,
-    isMobile: Boolean = true
+    isMobile: Boolean = true,
+    isGlass: Boolean = false
 ) {
     Row(
         modifier = Modifier
@@ -352,6 +355,7 @@ private fun LandscapeSymmetricLayout(
                 themeCard = themeCard,
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
+                isGlass = isGlass,
                 badgeText = if (uiState.totalLiveCount > 0) "${uiState.totalLiveCount}" else "EN VIVO",
                 testTag = "btn_live_tv",
                 iconOnLeft = isMobile,
@@ -368,6 +372,7 @@ private fun LandscapeSymmetricLayout(
                 themeCard = themeCard,
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
+                isGlass = isGlass,
                 badgeText = if (uiState.totalMoviesCount > 0) "${uiState.totalMoviesCount}" else "VOD",
                 testTag = "btn_movies",
                 iconOnLeft = isMobile,
@@ -384,6 +389,7 @@ private fun LandscapeSymmetricLayout(
                 themeCard = themeCard,
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
+                isGlass = isGlass,
                 badgeText = if (uiState.totalSeriesCount > 0) "${uiState.totalSeriesCount}" else "SERIES",
                 testTag = "btn_series",
                 iconOnLeft = isMobile,
@@ -400,6 +406,7 @@ private fun LandscapeSymmetricLayout(
                 themeCard = themeCard,
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
+                isGlass = isGlass,
                 badgeText = "EVENTOS",
                 testTag = "btn_sports",
                 iconOnLeft = isMobile,
@@ -426,6 +433,7 @@ private fun LandscapeSymmetricLayout(
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
                 themeSurface = themeSurface,
+                isGlass = isGlass,
                 modifier = Modifier
                     .weight(0.68f)
                     .fillMaxWidth()
@@ -445,6 +453,7 @@ private fun LandscapeSymmetricLayout(
                     themeCard = themeCard,
                     themeCardHover = themeCardHover,
                     themeAccent = themeAccent,
+                    isGlass = isGlass,
                     badgeText = if (uiState.favorites.isNotEmpty()) "${uiState.favorites.size}" else null,
                     testTag = "btn_favorites",
                     onClick = { onNavigate("favorites") },
@@ -460,6 +469,7 @@ private fun LandscapeSymmetricLayout(
                     themeCard = themeCard,
                     themeCardHover = themeCardHover,
                     themeAccent = themeAccent,
+                    isGlass = isGlass,
                     testTag = "btn_playlists",
                     onClick = { onNavigate("playlists") },
                     modifier = Modifier
@@ -474,6 +484,7 @@ private fun LandscapeSymmetricLayout(
                     themeCard = themeCard,
                     themeCardHover = themeCardHover,
                     themeAccent = themeAccent,
+                    isGlass = isGlass,
                     testTag = "btn_settings",
                     onClick = { onNavigate("settings") },
                     modifier = Modifier
@@ -488,6 +499,7 @@ private fun LandscapeSymmetricLayout(
                     themeCard = themeCard,
                     themeCardHover = themeCardHover,
                     themeAccent = themeAccent,
+                    isGlass = isGlass,
                     testTag = "btn_profiles",
                     onClick = { onNavigate("accounts") },
                     modifier = Modifier
@@ -510,7 +522,8 @@ private fun PortraitLayout(
     themeCard: Color,
     themeCardHover: Color,
     themeAccent: Color,
-    themeSurface: Color
+    themeSurface: Color,
+    isGlass: Boolean = false
 ) {
     val scrollState = rememberScrollState()
     Column(
@@ -528,6 +541,7 @@ private fun PortraitLayout(
             themeCardHover = themeCardHover,
             themeAccent = themeAccent,
             themeSurface = themeSurface,
+            isGlass = isGlass,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(180.dp)
@@ -544,6 +558,7 @@ private fun PortraitLayout(
                 themeCard = themeCard,
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
+                isGlass = isGlass,
                 badgeText = "${uiState.totalLiveCount}",
                 testTag = "btn_live_tv",
                 onClick = { onNavigate("live_tv") },
@@ -557,6 +572,7 @@ private fun PortraitLayout(
                 themeCard = themeCard,
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
+                isGlass = isGlass,
                 badgeText = "${uiState.totalMoviesCount}",
                 testTag = "btn_movies",
                 onClick = { onNavigate("movies") },
@@ -576,6 +592,7 @@ private fun PortraitLayout(
                 themeCard = themeCard,
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
+                isGlass = isGlass,
                 badgeText = "${uiState.totalSeriesCount}",
                 testTag = "btn_series",
                 onClick = { onNavigate("series") },
@@ -589,6 +606,7 @@ private fun PortraitLayout(
                 themeCard = themeCard,
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
+                isGlass = isGlass,
                 testTag = "btn_sports",
                 onClick = { onNavigate("sports") },
                 modifier = Modifier
@@ -608,6 +626,7 @@ private fun PortraitLayout(
                 themeCard = themeCard,
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
+                isGlass = isGlass,
                 badgeText = if (uiState.favorites.isNotEmpty()) "${uiState.favorites.size}" else null,
                 testTag = "btn_favorites",
                 onClick = { onNavigate("favorites") },
@@ -621,6 +640,7 @@ private fun PortraitLayout(
                 themeCard = themeCard,
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
+                isGlass = isGlass,
                 testTag = "btn_playlists",
                 onClick = { onNavigate("playlists") },
                 modifier = Modifier
@@ -639,6 +659,7 @@ private fun PortraitLayout(
                 themeCard = themeCard,
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
+                isGlass = isGlass,
                 testTag = "btn_settings",
                 onClick = { onNavigate("settings") },
                 modifier = Modifier
@@ -651,6 +672,7 @@ private fun PortraitLayout(
                 themeCard = themeCard,
                 themeCardHover = themeCardHover,
                 themeAccent = themeAccent,
+                isGlass = isGlass,
                 testTag = "btn_profiles",
                 onClick = { onNavigate("accounts") },
                 modifier = Modifier
@@ -676,6 +698,7 @@ fun ClassicTvLauncherButton(
     themeCardHover: Color,
     themeAccent: Color,
     modifier: Modifier = Modifier,
+    isGlass: Boolean = false,
     badgeText: String? = null,
     testTag: String = "classic_tv_btn",
     iconOnLeft: Boolean = false
@@ -690,11 +713,17 @@ fun ClassicTvLauncherButton(
     Box(
         modifier = modifier
             .scale(scale)
-            .shadow(
-                elevation = if (isFocused) 10.dp else 2.dp,
-                shape = RoundedCornerShape(12.dp),
-                spotColor = themeAccent,
-                ambientColor = themeAccent.copy(alpha = 0.35f)
+            .then(
+                if (isFocused || !isGlass) {
+                    Modifier.shadow(
+                        elevation = if (isFocused) 10.dp else 2.dp,
+                        shape = RoundedCornerShape(12.dp),
+                        spotColor = themeAccent,
+                        ambientColor = themeAccent.copy(alpha = if (isGlass) 0.25f else 0.35f)
+                    )
+                } else {
+                    Modifier
+                }
             )
             .clip(RoundedCornerShape(12.dp))
             .background(if (isFocused) themeCardHover else themeCard)
@@ -847,7 +876,8 @@ private fun HeroPlayerCard(
     themeCardHover: Color,
     themeAccent: Color,
     themeSurface: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isGlass: Boolean = false
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
@@ -859,11 +889,17 @@ private fun HeroPlayerCard(
     Box(
         modifier = modifier
             .scale(scale)
-            .shadow(
-                elevation = if (isFocused) 12.dp else 3.dp,
-                shape = RoundedCornerShape(14.dp),
-                spotColor = themeAccent,
-                ambientColor = themeAccent.copy(alpha = 0.3f)
+            .then(
+                if (isFocused || !isGlass) {
+                    Modifier.shadow(
+                        elevation = if (isFocused) 12.dp else 3.dp,
+                        shape = RoundedCornerShape(14.dp),
+                        spotColor = themeAccent,
+                        ambientColor = themeAccent.copy(alpha = if (isGlass) 0.25f else 0.3f)
+                    )
+                } else {
+                    Modifier
+                }
             )
             .clip(RoundedCornerShape(14.dp))
             .background(if (isFocused) themeCardHover else themeCard)
