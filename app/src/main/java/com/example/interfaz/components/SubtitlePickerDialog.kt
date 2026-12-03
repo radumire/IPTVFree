@@ -133,6 +133,8 @@ fun SubtitlePickerDialog(
         }
     }
 
+    val palette = rememberPlayerThemePalette()
+
     PlayerGlassSidePanel(
         visible = visible,
         badgeText = "SUBTÍTULOS",
@@ -168,8 +170,8 @@ fun SubtitlePickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF9B5FDE).copy(alpha = 0.14f))
-                        .border(0.8.dp, Color(0xFFB07FEE).copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                        .background(palette.accent.copy(alpha = 0.14f))
+                        .border(0.8.dp, palette.accentLight.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Column {
@@ -184,7 +186,7 @@ fun SubtitlePickerDialog(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "Fuente: ${targetSub.source.uppercase()} · Idioma: ${targetSub.language.uppercase()}",
-                            color = Color(0xFFD4B2FF),
+                            color = palette.highlightText,
                             fontSize = 11.sp
                         )
                     }
@@ -265,8 +267,8 @@ fun SubtitlePickerDialog(
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("subtitle_action_download_original"),
-                    containerColor = Color(0xFF9B5FDE).copy(alpha = 0.18f),
-                    unfocusedBorderColor = Color(0xFFB07FEE).copy(alpha = 0.35f),
+                    containerColor = palette.accent.copy(alpha = 0.18f),
+                    unfocusedBorderColor = palette.accentLight.copy(alpha = 0.35f),
                     shape = RoundedCornerShape(10.dp)
                 ) { isFocused ->
                     Row(
@@ -276,7 +278,7 @@ fun SubtitlePickerDialog(
                         Icon(
                             imageVector = Icons.Default.CloudDownload,
                             contentDescription = null,
-                            tint = if (isFocused) TV_FOCUSED_TEXT else Color(0xFFD4B2FF),
+                            tint = if (isFocused) TV_FOCUSED_TEXT else palette.highlightText,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
@@ -375,8 +377,8 @@ fun SubtitlePickerDialog(
                         TvIconButton(
                             onClick = { if (!isSearchingSubtitles) triggerManualSearch() },
                             enabled = !isSearchingSubtitles,
-                            containerColor = Color(0xFF9B5FDE).copy(alpha = 0.65f),
-                            focusedContainerColor = Color(0xFFB07FEE),
+                            containerColor = palette.accent.copy(alpha = 0.65f),
+                            focusedContainerColor = palette.accentLight,
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .size(48.dp)
@@ -419,7 +421,7 @@ fun SubtitlePickerDialog(
                             modifier = Modifier.padding(horizontal = 4.dp)
                         ) {
                             CircularProgressIndicator(
-                                color = Color(0xFFB07FEE),
+                                color = palette.accentLight,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -480,8 +482,8 @@ fun SubtitlePickerDialog(
                                 checked = subtitleDialogueOnly,
                                 onCheckedChange = null,
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color(0xFFB07FEE),
-                                    checkedTrackColor = Color(0xFFB07FEE).copy(alpha = 0.45f),
+                                    checkedThumbColor = palette.accentLight,
+                                    checkedTrackColor = palette.accentLight.copy(alpha = 0.45f),
                                     uncheckedThumbColor = Color.LightGray,
                                     uncheckedTrackColor = Color.White.copy(alpha = 0.15f)
                                 )
@@ -496,8 +498,8 @@ fun SubtitlePickerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF9B5FDE).copy(alpha = 0.08f))
-                            .border(0.8.dp, Color(0xFFB07FEE).copy(alpha = 0.20f), RoundedCornerShape(10.dp))
+                            .background(palette.accent.copy(alpha = 0.08f))
+                            .border(0.8.dp, palette.accentLight.copy(alpha = 0.20f), RoundedCornerShape(10.dp))
                             .padding(10.dp)
                     ) {
                         Row(
@@ -513,7 +515,7 @@ fun SubtitlePickerDialog(
                             )
                             Text(
                                 text = offsetText,
-                                color = if (subOffsetMs != 0L) Color(0xFFD4B2FF) else Color.LightGray,
+                                color = if (subOffsetMs != 0L) palette.highlightText else Color.LightGray,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -541,11 +543,11 @@ fun SubtitlePickerDialog(
                                         }
                                     },
                                     containerColor = if (isReset && subOffsetMs != 0L) {
-                                        Color(0xFFB07FEE).copy(alpha = 0.35f)
+                                        palette.accentLight.copy(alpha = 0.35f)
                                     } else {
-                                        Color(0xFF9B5FDE).copy(alpha = 0.14f)
+                                        palette.accent.copy(alpha = 0.14f)
                                     },
-                                    unfocusedBorderColor = Color(0xFFB07FEE).copy(alpha = 0.25f),
+                                    unfocusedBorderColor = palette.accentLight.copy(alpha = 0.25f),
                                     shape = RoundedCornerShape(6.dp),
                                     contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
                                     modifier = Modifier
@@ -603,13 +605,13 @@ fun SubtitlePickerDialog(
                                 Icon(
                                     imageVector = Icons.Default.SubtitlesOff,
                                     contentDescription = null,
-                                    tint = if (isNoneSelected) Color(0xFFB07FEE) else Color.LightGray.copy(alpha = 0.7f),
+                                    tint = if (isNoneSelected) palette.accentLight else Color.LightGray.copy(alpha = 0.7f),
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = "Desactivar",
-                                    color = if (isFocused) TV_FOCUSED_TEXT else if (isNoneSelected) Color(0xFFD4B2FF) else Color.White,
+                                    color = if (isFocused) TV_FOCUSED_TEXT else if (isNoneSelected) palette.highlightText else Color.White,
                                     fontSize = 13.5.sp,
                                     fontWeight = if (isNoneSelected || isFocused) FontWeight.Bold else FontWeight.Medium
                                 )
@@ -619,7 +621,7 @@ fun SubtitlePickerDialog(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFFB07FEE))
+                                        .background(palette.accentLight)
                                 )
                             }
                         }
@@ -631,7 +633,7 @@ fun SubtitlePickerDialog(
                     item(key = "header_stream_tracks") {
                         Text(
                             text = "Subtítulos del vídeo (${streamTracks.size})",
-                            color = Color(0xFFB07FEE),
+                            color = palette.accentLight,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 4.dp, top = 4.dp)
@@ -678,13 +680,13 @@ fun SubtitlePickerDialog(
                                     Icon(
                                         imageVector = Icons.Default.Subtitles,
                                         contentDescription = null,
-                                        tint = if (isStreamSelected) Color(0xFFB07FEE) else Color.LightGray.copy(alpha = 0.7f),
+                                        tint = if (isStreamSelected) palette.accentLight else Color.LightGray.copy(alpha = 0.7f),
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
                                         text = track.name,
-                                        color = if (isFocused) TV_FOCUSED_TEXT else if (isStreamSelected) Color(0xFFD4B2FF) else Color.White,
+                                        color = if (isFocused) TV_FOCUSED_TEXT else if (isStreamSelected) palette.highlightText else Color.White,
                                         fontSize = 13.5.sp,
                                         fontWeight = if (isStreamSelected || isFocused) FontWeight.Bold else FontWeight.Medium,
                                         maxLines = 2,
@@ -697,7 +699,7 @@ fun SubtitlePickerDialog(
                                         modifier = Modifier
                                             .size(8.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFFB07FEE))
+                                            .background(palette.accentLight)
                                     )
                                 }
                             }
@@ -710,7 +712,7 @@ fun SubtitlePickerDialog(
                     item(key = "header_online_subs") {
                         Text(
                             text = "Subtítulos encontrados (${onlineSubs.size})",
-                            color = Color(0xFFB07FEE),
+                            color = palette.accentLight,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 4.dp, top = 4.dp)
@@ -759,7 +761,7 @@ fun SubtitlePickerDialog(
                             ) {
                                 if (isDownloading) {
                                     CircularProgressIndicator(
-                                        color = Color(0xFFB07FEE),
+                                        color = palette.accentLight,
                                         modifier = Modifier.size(18.dp),
                                         strokeWidth = 2.dp
                                     )
@@ -767,7 +769,7 @@ fun SubtitlePickerDialog(
                                     Icon(
                                         imageVector = Icons.Default.CloudDownload,
                                         contentDescription = null,
-                                        tint = if (isSubSelected) Color(0xFFB07FEE) else Color.LightGray.copy(alpha = 0.7f),
+                                        tint = if (isSubSelected) palette.accentLight else Color.LightGray.copy(alpha = 0.7f),
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -775,7 +777,7 @@ fun SubtitlePickerDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = sub.label,
-                                        color = if (isFocused) TV_FOCUSED_TEXT else if (isSubSelected) Color(0xFFD4B2FF) else Color.White,
+                                        color = if (isFocused) TV_FOCUSED_TEXT else if (isSubSelected) palette.highlightText else Color.White,
                                         fontSize = 13.5.sp,
                                         fontWeight = if (isSubSelected || isFocused) FontWeight.Bold else FontWeight.Medium,
                                         maxLines = 2,
@@ -792,13 +794,13 @@ fun SubtitlePickerDialog(
                                 if (canTranslate) {
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
-                                        color = Color(0xFF9B5FDE).copy(alpha = 0.22f),
-                                        border = BorderStroke(0.8.dp, Color(0xFFB07FEE).copy(alpha = 0.5f)),
+                                        color = palette.accent.copy(alpha = 0.22f),
+                                        border = BorderStroke(0.8.dp, palette.accentLight.copy(alpha = 0.5f)),
                                         modifier = Modifier.padding(start = 6.dp)
                                     ) {
                                         Text(
                                             text = "🌐 Traducir",
-                                            color = Color(0xFFD4B3FF),
+                                            color = palette.highlightText,
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
@@ -810,7 +812,7 @@ fun SubtitlePickerDialog(
                                         modifier = Modifier
                                             .size(8.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFFB07FEE))
+                                            .background(palette.accentLight)
                                     )
                                 }
                             }
@@ -824,7 +826,7 @@ fun SubtitlePickerDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF9B5FDE).copy(alpha = 0.08f))
+                                .background(palette.accent.copy(alpha = 0.08f))
                                 .padding(12.dp)
                         ) {
                             Text(

@@ -65,6 +65,8 @@ fun AudioTrackDialog(
         }
     }
 
+    val palette = rememberPlayerThemePalette()
+
     PlayerGlassSidePanel(
         visible = visible,
         badgeText = "AUDIO",
@@ -92,7 +94,7 @@ fun AudioTrackDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF9B5FDE).copy(alpha = 0.08f))
+                    .background(palette.accent.copy(alpha = 0.08f))
                     .padding(14.dp)
             ) {
                 Text(
@@ -156,13 +158,13 @@ fun AudioTrackDialog(
                                 Icon(
                                     imageVector = Icons.Default.GraphicEq,
                                     contentDescription = null,
-                                    tint = if (track.isSelected) Color(0xFFB07FEE) else Color.LightGray.copy(alpha = 0.7f),
+                                    tint = if (track.isSelected) palette.accentLight else Color.LightGray.copy(alpha = 0.7f),
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = track.name,
-                                    color = if (isItemFocused) TV_FOCUSED_TEXT else if (track.isSelected) Color(0xFFD4B2FF) else Color.White,
+                                    color = if (isItemFocused) TV_FOCUSED_TEXT else if (track.isSelected) palette.highlightText else Color.White,
                                     fontSize = 13.5.sp,
                                     fontWeight = if (track.isSelected || isItemFocused) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 2,
@@ -176,7 +178,7 @@ fun AudioTrackDialog(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFFB07FEE))
+                                        .background(palette.accentLight)
                                         .testTag("audio_track_active_dot_$index")
                                 )
                             }

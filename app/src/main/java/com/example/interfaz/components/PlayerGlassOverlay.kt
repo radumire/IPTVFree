@@ -43,12 +43,60 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+data class PlayerThemePalette(
+    val accent: Color,
+    val accentLight: Color,
+    val focusBorder: Color,
+    val highlightText: Color,
+    val darkAccent: Color,
+    val panelBgTop: Color,
+    val panelBgBottom: Color,
+    val dropdownBgTop: Color,
+    val dropdownBgBottom: Color,
+    val fieldContainerFocused: Color,
+    val fieldContainerUnfocused: Color
+)
+
+@Composable
+fun rememberPlayerThemePalette(accentOverride: Color? = null): PlayerThemePalette {
+    val accent = if (accentOverride != null && accentOverride != Color.Unspecified) {
+        accentOverride
+    } else {
+        LocalTvFocusAccent.current
+    }
+    val rawAccentLight = LocalTvFocusAccentLight.current
+    val accentLight = if (accentOverride != null && accentOverride != Color.Unspecified && accentOverride != LocalTvFocusAccent.current) {
+        lerp(accentOverride, Color.White, 0.25f)
+    } else {
+        rawAccentLight
+    }
+    val themeBg = LocalTvThemeBg.current
+    val darkBase = lerp(Color(0xFF0A0D16), themeBg, 0.40f)
+    val darkerBase = lerp(Color(0xFF070910), themeBg, 0.30f)
+    return remember(accent, accentLight, themeBg) {
+        PlayerThemePalette(
+            accent = accent,
+            accentLight = accentLight,
+            focusBorder = lerp(accentLight, Color.White, 0.35f),
+            highlightText = lerp(accentLight, Color.White, 0.32f),
+            darkAccent = lerp(accent, Color.Black, 0.45f),
+            panelBgTop = darkBase.copy(alpha = 0.40f),
+            panelBgBottom = darkerBase.copy(alpha = 0.45f),
+            dropdownBgTop = darkBase.copy(alpha = 0.88f),
+            dropdownBgBottom = darkerBase.copy(alpha = 0.92f),
+            fieldContainerFocused = darkBase.copy(alpha = 0.35f),
+            fieldContainerUnfocused = darkBase.copy(alpha = 0.22f)
+        )
+    }
+}
 
 /**
  * Shared translucent glass overlay container matching PlayerChannelsOverlay.
@@ -66,6 +114,8 @@ fun PlayerGlassSidePanel(
     headerActions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val palette = rememberPlayerThemePalette()
+
     AnimatedVisibility(
         visible = visible,
         enter = if (centered) fadeIn() + scaleIn(initialScale = 0.94f) else fadeIn() + slideInHorizontally { it },
@@ -93,14 +143,14 @@ fun PlayerGlassSidePanel(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFF160E28).copy(alpha = 0.40f),
-                            Color(0xFF120A20).copy(alpha = 0.45f)
+                            palette.panelBgTop,
+                            palette.panelBgBottom
                         )
                     )
                 )
                 .border(
                     width = 0.8.dp,
-                    color = Color(0xFFB07FEE).copy(alpha = 0.35f),
+                    color = palette.accentLight.copy(alpha = 0.35f),
                     shape = RoundedCornerShape(14.dp)
                 )
                 .pointerInput(Unit) {
@@ -123,13 +173,13 @@ fun PlayerGlassSidePanel(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF9B5FDE).copy(alpha = 0.20f))
-                                .border(0.8.dp, Color(0xFFB07FEE).copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                                .background(palette.accent.copy(alpha = 0.20f))
+                                .border(0.8.dp, palette.accentLight.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
                                 .padding(horizontal = 7.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = badgeText,
-                                color = Color(0xFFB07FEE),
+                                color = palette.accentLight,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.8.sp
@@ -156,13 +206,13 @@ fun PlayerGlassSidePanel(
                             modifier = Modifier
                                 .size(30.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF9B5FDE).copy(alpha = 0.20f))
-                                .border(0.8.dp, Color(0xFFB07FEE).copy(alpha = 0.35f), CircleShape)
+                                .background(palette.accent.copy(alpha = 0.20f))
+                                .border(0.8.dp, palette.accentLight.copy(alpha = 0.35f), CircleShape)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Cerrar",
-                                tint = Color(0xFFB07FEE),
+                                tint = palette.accentLight,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -177,35 +227,47 @@ fun PlayerGlassSidePanel(
     }
 }
 
-fun playerGlassItemBg(isFocused: Boolean, isSelected: Boolean): Color {
+@Composable
+fun playerGlassItemBg(
+    isFocused: Boolean,
+    isSelected: Boolean,
+    palette: PlayerThemePalette = rememberPlayerThemePalette()
+): Color {
     return when {
-        isFocused -> Color(0xFF9B5FDE).copy(alpha = 0.40f)
-        isSelected -> Color(0xFF9B5FDE).copy(alpha = 0.25f)
-        else -> Color(0xFF9B5FDE).copy(alpha = 0.08f)
+        isFocused -> palette.accent.copy(alpha = 0.40f)
+        isSelected -> palette.accent.copy(alpha = 0.25f)
+        else -> palette.accent.copy(alpha = 0.08f)
     }
 }
 
-fun playerGlassItemBorder(isFocused: Boolean, isSelected: Boolean): Color {
+@Composable
+fun playerGlassItemBorder(
+    isFocused: Boolean,
+    isSelected: Boolean,
+    palette: PlayerThemePalette = rememberPlayerThemePalette()
+): Color {
     return when {
-        isFocused -> Color(0xFFD4B2FF)
-        isSelected -> Color(0xFFB07FEE).copy(alpha = 0.65f)
-        else -> Color(0xFFB07FEE).copy(alpha = 0.18f)
+        isFocused -> palette.focusBorder
+        isSelected -> palette.accentLight.copy(alpha = 0.65f)
+        else -> palette.accentLight.copy(alpha = 0.18f)
     }
 }
 
 @Composable
 fun playerGlassTextFieldColors(
-    accentColor: Color = Color(0xFFB07FEE)
+    accentColor: Color? = null,
+    palette: PlayerThemePalette = rememberPlayerThemePalette()
 ): TextFieldColors {
+    val effectiveAccent = accentColor ?: palette.accentLight
     return OutlinedTextFieldDefaults.colors(
         focusedTextColor = Color.White,
         unfocusedTextColor = Color.White,
-        focusedContainerColor = Color(0xFF160E28).copy(alpha = 0.35f),
-        unfocusedContainerColor = Color(0xFF160E28).copy(alpha = 0.22f),
-        focusedBorderColor = accentColor,
-        unfocusedBorderColor = Color(0xFFB07FEE).copy(alpha = 0.35f),
-        focusedLabelColor = accentColor,
+        focusedContainerColor = palette.fieldContainerFocused,
+        unfocusedContainerColor = palette.fieldContainerUnfocused,
+        focusedBorderColor = effectiveAccent,
+        unfocusedBorderColor = palette.accentLight.copy(alpha = 0.35f),
+        focusedLabelColor = effectiveAccent,
         unfocusedLabelColor = Color.LightGray.copy(alpha = 0.75f),
-        cursorColor = accentColor
+        cursorColor = effectiveAccent
     )
 }

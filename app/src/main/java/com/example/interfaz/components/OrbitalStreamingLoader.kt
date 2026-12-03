@@ -39,11 +39,16 @@ import kotlin.math.sin
 fun OrbitalStreamingLoader(
     modifier: Modifier = Modifier,
     size: Dp = 68.dp,
-    accentColor: Color = Color(0xFFB07FEE),
-    highlightColor: Color = Color(0xFFEBD9FF),
+    accentColor: Color = Color.Unspecified,
+    highlightColor: Color = Color.Unspecified,
     secondaryColor: Color = Color.White,
     contentDesc: String = "Cargando vídeo"
 ) {
+    val palette = rememberPlayerThemePalette(
+        accentOverride = accentColor.takeIf { it != Color.Unspecified }
+    )
+    val resolvedAccent = if (accentColor != Color.Unspecified) accentColor else palette.accent
+    val resolvedHighlight = if (highlightColor != Color.Unspecified) highlightColor else palette.highlightText
     val infiniteTransition = rememberInfiniteTransition(label = "orbital_streaming_loader")
 
     val outerRotation by infiniteTransition.animateFloat(
@@ -92,7 +97,7 @@ fun OrbitalStreamingLoader(
                 brush = Brush.radialGradient(
                     colors = listOf(
                         Color.Black.copy(alpha = 0.55f),
-                        accentColor.copy(alpha = 0.14f * corePulse),
+                        resolvedAccent.copy(alpha = 0.14f * corePulse),
                         Color.Transparent
                     ),
                     center = canvasCenter,
@@ -109,22 +114,22 @@ fun OrbitalStreamingLoader(
 
             // Subtle orbital track for outer ring
             drawCircle(
-                color = accentColor.copy(alpha = 0.14f),
+                color = resolvedAccent.copy(alpha = 0.14f),
                 radius = outerRadius,
                 center = canvasCenter,
                 style = Stroke(width = outerStrokePx * 0.7f)
             )
 
-            // Outer ring: lilac gradient comet tail rotating clockwise
+            // Outer ring: themed gradient comet tail rotating clockwise
             rotate(degrees = outerRotation, pivot = canvasCenter) {
                 drawArc(
                     brush = Brush.sweepGradient(
                         colorStops = arrayOf(
                             0.00f to Color.Transparent,
                             0.12f to Color.Transparent,
-                            0.45f to accentColor.copy(alpha = 0.38f),
-                            0.78f to accentColor,
-                            0.94f to highlightColor,
+                            0.45f to resolvedAccent.copy(alpha = 0.38f),
+                            0.78f to resolvedAccent,
+                            0.94f to resolvedHighlight,
                             0.99f to Color.Transparent
                         ),
                         center = canvasCenter
@@ -144,7 +149,7 @@ fun OrbitalStreamingLoader(
                     y = canvasCenter.y + (outerRadius * sin(tipRad)).toFloat()
                 )
                 drawCircle(
-                    color = highlightColor.copy(alpha = 0.9f),
+                    color = resolvedHighlight.copy(alpha = 0.9f),
                     radius = outerStrokePx * 0.75f,
                     center = tipCenter
                 )
@@ -187,7 +192,7 @@ fun OrbitalStreamingLoader(
 
             // Subtle breathing center core
             drawCircle(
-                color = accentColor.copy(alpha = 0.35f * corePulse),
+                color = resolvedAccent.copy(alpha = 0.35f * corePulse),
                 radius = 5.5.dp.toPx(),
                 center = canvasCenter
             )

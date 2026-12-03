@@ -58,6 +58,8 @@ fun PlayerDrmOverlay(
         }
     }
 
+    val palette = rememberPlayerThemePalette()
+
     PlayerGlassSidePanel(
         visible = visible,
         badgeText = "DRM",
@@ -78,8 +80,8 @@ fun PlayerDrmOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF9B5FDE).copy(alpha = 0.10f))
-                    .border(0.8.dp, Color(0xFFB07FEE).copy(alpha = 0.24f), RoundedCornerShape(10.dp))
+                    .background(palette.accent.copy(alpha = 0.10f))
+                    .border(0.8.dp, palette.accentLight.copy(alpha = 0.24f), RoundedCornerShape(10.dp))
                     .padding(12.dp)
             ) {
                 Text(
@@ -141,9 +143,9 @@ fun PlayerDrmOverlay(
                     onApplyLicenseUrl(tempLicenseUrl.trim().ifEmpty { null })
                     onDismiss()
                 },
-                containerColor = Color(0xFF9B5FDE).copy(alpha = 0.75f),
-                focusedContainerColor = Color(0xFFB07FEE),
-                unfocusedBorderColor = Color(0xFFB07FEE).copy(alpha = 0.65f),
+                containerColor = palette.accent.copy(alpha = 0.75f),
+                focusedContainerColor = palette.accentLight,
+                unfocusedBorderColor = palette.accentLight.copy(alpha = 0.65f),
                 shape = RoundedCornerShape(10.dp),
                 focusRequester = applyFocusRequester,
                 modifier = Modifier
@@ -239,6 +241,8 @@ fun PlayerCastOverlay(
         onDismiss()
     }
 
+    val palette = rememberPlayerThemePalette()
+
     PlayerGlassSidePanel(
         visible = visible,
         badgeText = "CAST",
@@ -250,7 +254,7 @@ fun PlayerCastOverlay(
         headerActions = {
             if (isScanning) {
                 CircularProgressIndicator(
-                    color = Color(0xFFB07FEE),
+                    color = palette.accentLight,
                     strokeWidth = 2.dp,
                     modifier = Modifier.size(16.dp)
                 )
@@ -264,14 +268,14 @@ fun PlayerCastOverlay(
                 modifier = Modifier
                     .size(30.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF9B5FDE).copy(alpha = 0.20f))
-                    .border(0.8.dp, Color(0xFFB07FEE).copy(alpha = 0.35f), CircleShape)
+                    .background(palette.accent.copy(alpha = 0.20f))
+                    .border(0.8.dp, palette.accentLight.copy(alpha = 0.35f), CircleShape)
                     .testTag("cast_refresh_button")
             ) {
                 Icon(
                     imageVector = Icons.Default.Refresh,
                     contentDescription = "Re-escanear",
-                    tint = Color(0xFFB07FEE),
+                    tint = palette.accentLight,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -364,7 +368,7 @@ fun PlayerCastOverlay(
                         "ro" -> "📺 Dispozitive în rețea (${allDevices.size})"
                         else -> "📺 Devices on local network (${allDevices.size})"
                     },
-                    color = Color(0xFFB07FEE),
+                    color = palette.accentLight,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp
                 )
@@ -376,8 +380,8 @@ fun PlayerCastOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF9B5FDE).copy(alpha = 0.08f))
-                            .border(0.8.dp, Color(0xFFB07FEE).copy(alpha = 0.20f), RoundedCornerShape(10.dp))
+                            .background(palette.accent.copy(alpha = 0.08f))
+                            .border(0.8.dp, palette.accentLight.copy(alpha = 0.20f), RoundedCornerShape(10.dp))
                             .padding(16.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -387,7 +391,7 @@ fun PlayerCastOverlay(
                         ) {
                             if (isScanning) {
                                 CircularProgressIndicator(
-                                    color = Color(0xFFB07FEE),
+                                    color = palette.accentLight,
                                     strokeWidth = 2.5.dp,
                                     modifier = Modifier.size(24.dp)
                                 )
@@ -485,7 +489,7 @@ fun PlayerCastOverlay(
                                 tint = when {
                                     dev.type == TvCastType.DLNA_TV -> Color(0xFF00E676)
                                     dev.isSaved -> Color(0xFFFFD54F)
-                                    else -> Color(0xFFB07FEE)
+                                    else -> palette.accentLight
                                 },
                                 modifier = Modifier.size(22.dp)
                             )
@@ -562,8 +566,8 @@ fun PlayerCastOverlay(
                                                 }
                                             }
                                         },
-                                        containerColor = Color(0xFF7C4DFF).copy(alpha = 0.55f),
-                                        focusedContainerColor = Color(0xFF7C4DFF),
+                                        containerColor = palette.accent.copy(alpha = 0.55f),
+                                        focusedContainerColor = palette.accent,
                                         shape = RoundedCornerShape(6.dp),
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                         modifier = Modifier.padding(end = 6.dp)
@@ -594,8 +598,8 @@ fun PlayerCastOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF182238).copy(alpha = 0.42f))
-                        .border(0.8.dp, Color(0xFF64B5F6).copy(alpha = 0.40f), RoundedCornerShape(10.dp))
+                        .background(palette.panelBgTop)
+                        .border(0.8.dp, palette.accentLight.copy(alpha = 0.40f), RoundedCornerShape(10.dp))
                         .padding(12.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -603,7 +607,7 @@ fun PlayerCastOverlay(
                             Icon(
                                 imageVector = Icons.Default.Router,
                                 contentDescription = null,
-                                tint = Color(0xFF64B5F6),
+                                tint = palette.accentLight,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -626,7 +630,7 @@ fun PlayerCastOverlay(
                                 )
                             },
                             singleLine = true,
-                            colors = playerGlassTextFieldColors(accentColor = Color(0xFF64B5F6)),
+                            colors = playerGlassTextFieldColors(accentColor = palette.accentLight),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("cast_manual_ip_input")
@@ -637,7 +641,7 @@ fun PlayerCastOverlay(
                                 checked = rememberThisIp,
                                 onCheckedChange = { rememberThisIp = it },
                                 colors = CheckboxDefaults.colors(
-                                    checkedColor = Color(0xFF64B5F6),
+                                    checkedColor = palette.accentLight,
                                     uncheckedColor = Color.LightGray.copy(alpha = 0.6f)
                                 )
                             )
@@ -688,8 +692,8 @@ fun PlayerCastOverlay(
                                 }
                             },
                             enabled = manualIpText.isNotBlank() && !isConnectingDirectIp,
-                            containerColor = Color(0xFF7C4DFF).copy(alpha = 0.65f),
-                            focusedContainerColor = Color(0xFF7C4DFF),
+                            containerColor = palette.accent.copy(alpha = 0.65f),
+                            focusedContainerColor = palette.accent,
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .fillMaxWidth()

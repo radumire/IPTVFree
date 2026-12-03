@@ -33,6 +33,7 @@ import kotlinx.coroutines.delay
 val LocalTvFocusAccent = staticCompositionLocalOf { Color(0xFF3B82F6) }
 val LocalTvFocusAccentLight = staticCompositionLocalOf { Color(0xFF60A5FA) }
 val LocalTvFocusIsGlass = staticCompositionLocalOf { false }
+val LocalTvThemeBg = staticCompositionLocalOf { Color(0xFF0F1422) }
 
 val TV_FOCUSED_BORDER = Color(0x01020305) // Sentinel color meaning "illuminate with active theme accent border"
 val TV_FOCUSED_TEXT = Color(0xFFFFFFFF) // Crisp bright white text

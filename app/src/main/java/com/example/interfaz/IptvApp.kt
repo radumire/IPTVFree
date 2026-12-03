@@ -40,6 +40,7 @@ import com.example.interfaz.components.TV_FOCUSED_BORDER
 import com.example.interfaz.components.LocalTvFocusAccent
 import com.example.interfaz.components.LocalTvFocusAccentLight
 import com.example.interfaz.components.LocalTvFocusIsGlass
+import com.example.interfaz.components.LocalTvThemeBg
 import com.example.interfaz.components.ProfileAvatarImage
 import androidx.compose.ui.graphics.RectangleShape
 import com.example.interfaz.screens.*
@@ -61,10 +62,11 @@ data class MenuItem(val route: String, val title: String, val icon: ImageVector)
 fun MainAppTheme(colors: AppThemeColors, content: @Composable () -> Unit) {
     val accent = parseHexColor(colors.accent)
     val accentLight = parseHexColor(colors.accentLight)
+    val themeBg = parseHexColor(colors.bg)
     val materialScheme = darkColorScheme(
         primary = accent,
         secondary = accentLight,
-        background = parseHexColor(colors.bg),
+        background = themeBg,
         surface = parseHexColor(colors.surface),
         onPrimary = Color.White,
         onSecondary = Color.White,
@@ -75,7 +77,8 @@ fun MainAppTheme(colors: AppThemeColors, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalTvFocusAccent provides accent,
         LocalTvFocusAccentLight provides accentLight,
-        LocalTvFocusIsGlass provides colors.isGlass
+        LocalTvFocusIsGlass provides colors.isGlass,
+        LocalTvThemeBg provides themeBg
     ) {
         MaterialTheme(
             colorScheme = materialScheme,

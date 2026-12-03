@@ -161,6 +161,7 @@ fun VideoPlayer(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    val palette = rememberPlayerThemePalette()
 
     // ─── STATE VARIABLES ─────────────────────────────────────────────────────
     var isPlaying by remember { mutableStateOf(false) }
@@ -1062,8 +1063,8 @@ fun VideoPlayer(
         ) {
             OrbitalStreamingLoader(
                 size = 68.dp,
-                accentColor = Color(0xFFB07FEE),
-                highlightColor = Color(0xFFEBD9FF),
+                accentColor = palette.accentLight,
+                highlightColor = palette.focusBorder,
                 secondaryColor = Color.White,
                 contentDesc = if (isRecoveringPlayback) "Reconectando canal" else "Cargando reproducción"
             )
@@ -1082,14 +1083,14 @@ fun VideoPlayer(
                 modifier = Modifier
                     .clip(RoundedCornerShape(20.dp))
                     .background(Color.Black.copy(alpha = 0.85f))
-                    .border(1.dp, Color(0xFFB07FEE).copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                    .border(1.dp, palette.accentLight.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     imageVector = Icons.Default.Language,
                     contentDescription = null,
-                    tint = Color(0xFFB07FEE),
+                    tint = palette.accentLight,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1115,13 +1116,13 @@ fun VideoPlayer(
                 modifier = Modifier
                     .clip(RoundedCornerShape(20.dp))
                     .background(Color(0xFF181824).copy(alpha = 0.94f))
-                    .border(1.2.dp, Color(0xFFB07FEE), RoundedCornerShape(20.dp))
+                    .border(1.2.dp, palette.accentLight, RoundedCornerShape(20.dp))
                     .padding(horizontal = 16.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (isSubtitleTranslating) {
                     CircularProgressIndicator(
-                        color = Color(0xFFB07FEE),
+                        color = palette.accentLight,
                         modifier = Modifier.size(16.dp),
                         strokeWidth = 2.dp
                     )
@@ -1177,7 +1178,7 @@ fun VideoPlayer(
                                 up = retryErrorFocusRequester
                                 down = retryErrorFocusRequester
                             },
-                        containerColor = Color(0xFF9B5FDE),
+                        containerColor = palette.accent,
                         shape = RoundedCornerShape(8.dp)
                     ) { isFocused ->
                         Text(
@@ -1282,11 +1283,11 @@ fun VideoPlayer(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF9B5FDE).copy(alpha = 0.20f))
-                        .border(0.8.dp, Color(0xFFB07FEE).copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                        .background(palette.accent.copy(alpha = 0.20f))
+                        .border(0.8.dp, palette.accentLight.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
                         .padding(horizontal = 9.dp, vertical = 3.dp)
                 ) {
-                    Text("MEDIA3", color = Color(0xFFB07FEE), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    Text("MEDIA3", color = palette.accentLight, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                 }
 
                 if (categoryChannels.isNotEmpty() && onSelectChannel != null) {
@@ -1359,11 +1360,11 @@ fun VideoPlayer(
                             }
                             .clip(RoundedCornerShape(10.dp))
                             .background(
-                                if (isChannelsBtnFocused) Color(0xFF9B5FDE).copy(alpha = 0.55f) else if (showChannelsOverlay) Color(0xFF9B5FDE).copy(alpha = 0.38f) else Color(0xFF9B5FDE).copy(alpha = 0.20f)
+                                if (isChannelsBtnFocused) palette.accent.copy(alpha = 0.55f) else if (showChannelsOverlay) palette.accent.copy(alpha = 0.38f) else palette.accent.copy(alpha = 0.20f)
                             )
                             .border(
                                 width = if (isChannelsBtnFocused) 2.dp else 0.8.dp,
-                                color = if (isChannelsBtnFocused) Color(0xFFD4B2FF) else if (showChannelsOverlay) Color(0xFFB07FEE).copy(alpha = 0.80f) else Color(0xFFB07FEE).copy(alpha = 0.35f),
+                                color = if (isChannelsBtnFocused) palette.focusBorder else if (showChannelsOverlay) palette.accentLight.copy(alpha = 0.80f) else palette.accentLight.copy(alpha = 0.35f),
                                 shape = RoundedCornerShape(10.dp)
                             )
                             .clickable(
@@ -1391,13 +1392,13 @@ fun VideoPlayer(
                             Icon(
                                 imageVector = Icons.Default.LiveTv,
                                 contentDescription = "Ver canales",
-                                tint = if (isChannelsBtnFocused) Color.White else Color(0xFFB07FEE),
+                                tint = if (isChannelsBtnFocused) Color.White else palette.accentLight,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "CANALES",
-                                color = if (isChannelsBtnFocused) Color.White else Color(0xFFB07FEE),
+                                color = if (isChannelsBtnFocused) Color.White else palette.accentLight,
                                 fontSize = 11.5.sp,
                                 fontWeight = if (isChannelsBtnFocused) FontWeight.Bold else FontWeight.Medium,
                                 letterSpacing = 0.5.sp
@@ -1444,12 +1445,12 @@ fun VideoPlayer(
                         .fillMaxWidth()
                         .padding(bottom = 4.dp)
                         .background(
-                            if (isSeekBarFocused) Color(0xFFB07FEE).copy(alpha = 0.18f) else Color.Transparent,
+                            if (isSeekBarFocused) palette.accentLight.copy(alpha = 0.18f) else Color.Transparent,
                             RoundedCornerShape(8.dp)
                         )
                         .border(
                             width = if (isSeekBarFocused) 1.5.dp else 0.dp,
-                            color = if (isSeekBarFocused) Color(0xFFD4B2FF) else Color.Transparent,
+                            color = if (isSeekBarFocused) palette.focusBorder else Color.Transparent,
                             shape = RoundedCornerShape(8.dp)
                         )
                         .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -1470,7 +1471,7 @@ fun VideoPlayer(
                         valueRange = 0f..if (duration > 0) duration.toFloat() else 1f,
                         colors = SliderDefaults.colors(
                             thumbColor = if (isSeekBarFocused) TV_FOCUSED_TEXT else Color.White,
-                            activeTrackColor = if (isSeekBarFocused) Color(0xFFC89DF7) else Color(0xFFB07FEE),
+                            activeTrackColor = if (isSeekBarFocused) palette.focusBorder else palette.accentLight,
                             inactiveTrackColor = Color.White.copy(alpha = 0.20f)
                         ),
                         thumb = {
@@ -1480,7 +1481,7 @@ fun VideoPlayer(
                                     .background(if (isSeekBarFocused) TV_FOCUSED_TEXT else Color.White, CircleShape)
                                     .border(
                                         width = if (isSeekBarFocused) 2.dp else 0.8.dp,
-                                        color = if (isSeekBarFocused) Color(0xFF5E2B97) else Color(0xFFB07FEE),
+                                        color = if (isSeekBarFocused) palette.darkAccent else palette.accentLight,
                                         shape = CircleShape
                                     )
                             )
@@ -1491,7 +1492,7 @@ fun VideoPlayer(
                                 modifier = Modifier.height(if (isSeekBarFocused) 5.dp else 2.5.dp),
                                 thumbTrackGapSize = 0.dp,
                                 colors = SliderDefaults.colors(
-                                    activeTrackColor = if (isSeekBarFocused) Color(0xFFC89DF7) else Color(0xFFB07FEE),
+                                    activeTrackColor = if (isSeekBarFocused) palette.focusBorder else palette.accentLight,
                                     inactiveTrackColor = Color.White.copy(alpha = 0.20f)
                                 )
                             )
@@ -1716,7 +1717,7 @@ fun VideoPlayer(
                         },
                         icon = Icons.Default.VpnKey,
                         contentDescription = "Configuración DRM (Widevine)",
-                        tint = if (!activeDrmLicenseUrl.isNullOrEmpty()) Color(0xFFB07FEE) else Color.White,
+                        tint = if (!activeDrmLicenseUrl.isNullOrEmpty()) palette.accentLight else Color.White,
                         onBack = { showControls = false },
                         onUp = rightControlsOnUp
                     )
@@ -1937,7 +1938,7 @@ fun VideoPlayer(
                 currentChannelName = title,
                 currentChannel = currentChannel,
                 currentChannelUrl = src,
-                accentColor = Color(0xFFB07FEE),
+                accentColor = palette.accentLight,
                 onSelectChannel = { channel ->
                     lastInteractionTimestamp = System.currentTimeMillis()
                     onSelectChannel(channel)
@@ -2043,6 +2044,7 @@ private fun TvPlayerIconButton(
     onRight: (() -> Unit)? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val palette = rememberPlayerThemePalette()
     val interactionSource = remember { MutableInteractionSource() }
     val mod = modifier
         .size(36.dp)
@@ -2088,12 +2090,12 @@ private fun TvPlayerIconButton(
             }
         }
         .background(
-            if (isFocused) Color(0xFF9B5FDE).copy(alpha = 0.50f) else Color.Black.copy(alpha = 0.25f),
+            if (isFocused) palette.accent.copy(alpha = 0.50f) else Color.Black.copy(alpha = 0.25f),
             CircleShape
         )
         .border(
             width = if (isFocused) 2.dp else 0.8.dp,
-            color = if (isFocused) Color(0xFFD4B2FF) else Color.White.copy(alpha = 0.15f),
+            color = if (isFocused) palette.focusBorder else Color.White.copy(alpha = 0.15f),
             shape = CircleShape
         )
         .clickable(
@@ -2123,6 +2125,7 @@ private fun TvPlayerTextButton(
     onUp: (() -> Unit)? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val palette = rememberPlayerThemePalette()
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
@@ -2150,12 +2153,12 @@ private fun TvPlayerTextButton(
                 }
             }
             .background(
-                if (isFocused) Color(0xFF9B5FDE).copy(alpha = 0.50f) else Color.Black.copy(alpha = 0.25f),
+                if (isFocused) palette.accent.copy(alpha = 0.50f) else Color.Black.copy(alpha = 0.25f),
                 RoundedCornerShape(14.dp)
             )
             .border(
                 width = if (isFocused) 2.dp else 0.8.dp,
-                color = if (isFocused) Color(0xFFD4B2FF) else Color.White.copy(alpha = 0.15f),
+                color = if (isFocused) palette.focusBorder else Color.White.copy(alpha = 0.15f),
                 shape = RoundedCornerShape(14.dp)
             )
             .clickable(
@@ -2185,6 +2188,7 @@ private fun PlayerGlassDropdownMenu(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val palette = rememberPlayerThemePalette()
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
@@ -2193,14 +2197,14 @@ private fun PlayerGlassDropdownMenu(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF160E28).copy(alpha = 0.88f),
-                        Color(0xFF120A20).copy(alpha = 0.92f)
+                        palette.dropdownBgTop,
+                        palette.dropdownBgBottom
                     )
                 )
             )
             .border(
                 width = 0.8.dp,
-                color = Color(0xFFB07FEE).copy(alpha = 0.40f),
+                color = palette.accentLight.copy(alpha = 0.40f),
                 shape = RoundedCornerShape(14.dp)
             )
             .padding(vertical = 6.dp, horizontal = 6.dp)
@@ -2222,18 +2226,19 @@ private fun PlayerGlassMenuItem(
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val palette = rememberPlayerThemePalette()
     val interactionSource = remember { MutableInteractionSource() }
 
     val bg = when {
-        isFocused -> Color(0xFF9B5FDE).copy(alpha = 0.45f)
-        isSelected -> Color(0xFF9B5FDE).copy(alpha = 0.25f)
-        else -> Color(0xFF9B5FDE).copy(alpha = 0.08f)
+        isFocused -> palette.accent.copy(alpha = 0.45f)
+        isSelected -> palette.accent.copy(alpha = 0.25f)
+        else -> palette.accent.copy(alpha = 0.08f)
     }
 
     val border = when {
-        isFocused -> Color(0xFFD4B2FF)
-        isSelected -> Color(0xFFB07FEE).copy(alpha = 0.65f)
-        else -> Color(0xFFB07FEE).copy(alpha = 0.18f)
+        isFocused -> palette.focusBorder
+        isSelected -> palette.accentLight.copy(alpha = 0.65f)
+        else -> palette.accentLight.copy(alpha = 0.18f)
     }
 
     Box(
@@ -2264,7 +2269,7 @@ private fun PlayerGlassMenuItem(
         ) {
             Text(
                 text = text,
-                color = if (isFocused) TV_FOCUSED_TEXT else if (isSelected) Color(0xFFD4B2FF) else Color.White,
+                color = if (isFocused) TV_FOCUSED_TEXT else if (isSelected) palette.highlightText else Color.White,
                 fontSize = 12.sp,
                 fontWeight = if (isFocused || isSelected) FontWeight.Bold else FontWeight.Medium
             )
@@ -2273,7 +2278,7 @@ private fun PlayerGlassMenuItem(
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = "Seleccionado",
-                    tint = Color(0xFFB07FEE),
+                    tint = palette.accentLight,
                     modifier = Modifier.size(15.dp)
                 )
             }

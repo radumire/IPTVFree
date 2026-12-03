@@ -83,9 +83,14 @@ fun PlayerChannelsOverlay(
     onDismiss: () -> Unit,
     currentChannel: IptvItem? = null,
     currentChannelUrl: String? = null,
-    accentColor: Color = Color(0xFFB07FEE),
+    accentColor: Color = Color.Unspecified,
     modifier: Modifier = Modifier
 ) {
+    val basePalette = rememberPlayerThemePalette()
+    val effectiveAccent = basePalette.accent
+    val effectiveAccentLight = if (accentColor != Color.Unspecified) accentColor else basePalette.accentLight
+    val effectiveFocusBorder = basePalette.focusBorder
+
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn() + slideInHorizontally { it },
@@ -212,14 +217,14 @@ fun PlayerChannelsOverlay(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFF160E28).copy(alpha = 0.40f),
-                            Color(0xFF120A20).copy(alpha = 0.45f)
+                            basePalette.panelBgTop,
+                            basePalette.panelBgBottom
                         )
                     )
                 )
                 .border(
                     width = 0.8.dp,
-                    color = Color(0xFFB07FEE).copy(alpha = 0.35f),
+                    color = effectiveAccentLight.copy(alpha = 0.35f),
                     shape = RoundedCornerShape(14.dp)
                 )
                 .clickable(
@@ -244,13 +249,13 @@ fun PlayerChannelsOverlay(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF9B5FDE).copy(alpha = 0.20f))
-                                .border(0.8.dp, Color(0xFFB07FEE).copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                                .background(effectiveAccent.copy(alpha = 0.20f))
+                                .border(0.8.dp, effectiveAccentLight.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
                                 .padding(horizontal = 7.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = "CANALES",
-                                color = Color(0xFFB07FEE),
+                                color = effectiveAccentLight,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.8.sp
@@ -273,13 +278,13 @@ fun PlayerChannelsOverlay(
                             .size(30.dp)
                             .focusProperties { canFocus = false }
                             .clip(CircleShape)
-                            .background(Color(0xFF9B5FDE).copy(alpha = 0.20f))
-                            .border(0.8.dp, Color(0xFFB07FEE).copy(alpha = 0.35f), CircleShape)
+                            .background(effectiveAccent.copy(alpha = 0.20f))
+                            .border(0.8.dp, effectiveAccentLight.copy(alpha = 0.35f), CircleShape)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Cerrar canales",
-                            tint = Color(0xFFB07FEE),
+                            tint = effectiveAccentLight,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -314,19 +319,19 @@ fun PlayerChannelsOverlay(
                         var isItemFocused by remember { mutableStateOf(false) }
 
                         val itemBg = if (isItemFocused) {
-                            Color(0xFF9B5FDE).copy(alpha = 0.40f)
+                            effectiveAccent.copy(alpha = 0.40f)
                         } else if (isCurrentPlaying) {
-                            Color(0xFF9B5FDE).copy(alpha = 0.25f)
+                            effectiveAccent.copy(alpha = 0.25f)
                         } else {
-                            Color(0xFF9B5FDE).copy(alpha = 0.08f)
+                            effectiveAccent.copy(alpha = 0.08f)
                         }
 
                         val itemBorderColor = if (isItemFocused) {
-                            Color(0xFFD4B2FF)
+                            effectiveFocusBorder
                         } else if (isCurrentPlaying) {
-                            Color(0xFFB07FEE).copy(alpha = 0.65f)
+                            effectiveAccentLight.copy(alpha = 0.65f)
                         } else {
-                            Color(0xFFB07FEE).copy(alpha = 0.18f)
+                            effectiveAccentLight.copy(alpha = 0.18f)
                         }
 
                         val itemRequester = remember(channels, index) {
@@ -410,14 +415,14 @@ fun PlayerChannelsOverlay(
                                             modifier = Modifier
                                                 .size(34.dp)
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .background(Color(0xFF9B5FDE).copy(alpha = 0.20f))
-                                                .border(0.8.dp, Color(0xFFB07FEE).copy(alpha = 0.35f), RoundedCornerShape(8.dp)),
+                                                .background(effectiveAccent.copy(alpha = 0.20f))
+                                                .border(0.8.dp, effectiveAccentLight.copy(alpha = 0.35f), RoundedCornerShape(8.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.LiveTv,
                                                 contentDescription = null,
-                                                tint = Color(0xFFB07FEE),
+                                                tint = effectiveAccentLight,
                                                 modifier = Modifier.size(17.dp)
                                             )
                                         }
@@ -436,14 +441,14 @@ fun PlayerChannelsOverlay(
                                     )
                                 }
 
-                                // Indicador de canal en reproducción actual (punto lila)
+                                // Indicador de canal en reproducción actual
                                 if (isCurrentPlaying) {
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Box(
                                         modifier = Modifier
                                             .size(8.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFFB07FEE))
+                                            .background(effectiveAccentLight)
                                             .testTag("player_overlay_active_dot_$index")
                                     )
                                 }
