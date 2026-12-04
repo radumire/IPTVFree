@@ -1826,20 +1826,21 @@ fun VideoPlayer(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(start = 24.dp)
+                .testTag("player_brightness_indicator")
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black.copy(alpha = 0.25f))
-                    .border(0.8.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
+                    .background(Brush.verticalGradient(listOf(palette.panelBgTop, palette.panelBgBottom)))
+                    .border(0.9.dp, palette.accentLight.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 8.dp, vertical = 10.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.BrightnessMedium,
                     contentDescription = "Brillo",
-                    tint = Color(0xFFFFD54F),
+                    tint = palette.accentLight,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.height(3.dp))
@@ -1865,7 +1866,7 @@ fun VideoPlayer(
                             .fillMaxWidth()
                             .fillMaxHeight(currentBrightness.coerceIn(0.01f, 1f))
                             .clip(RoundedCornerShape(2.dp))
-                            .background(Color(0xFFFFD54F))
+                            .background(Brush.verticalGradient(listOf(palette.focusBorder, palette.accent)))
                     )
                 }
             }
@@ -1879,14 +1880,15 @@ fun VideoPlayer(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(end = 24.dp)
+                .testTag("player_volume_indicator")
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black.copy(alpha = 0.25f))
-                    .border(0.8.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
+                    .background(Brush.verticalGradient(listOf(palette.panelBgTop, palette.panelBgBottom)))
+                    .border(0.9.dp, palette.accentLight.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 8.dp, vertical = 10.dp)
             ) {
                 val volPct = (currentVolumeFraction * 100).toInt().coerceIn(0, 100)
@@ -1898,7 +1900,7 @@ fun VideoPlayer(
                 Icon(
                     imageVector = volIcon,
                     contentDescription = "Volumen",
-                    tint = Color(0xFF64B5F6),
+                    tint = palette.accentLight,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.height(3.dp))
@@ -1923,7 +1925,7 @@ fun VideoPlayer(
                             .fillMaxWidth()
                             .fillMaxHeight(currentVolumeFraction.coerceIn(0f, 1f))
                             .clip(RoundedCornerShape(2.dp))
-                            .background(Color(0xFF64B5F6))
+                            .background(Brush.verticalGradient(listOf(palette.focusBorder, palette.accent)))
                     )
                 }
             }
