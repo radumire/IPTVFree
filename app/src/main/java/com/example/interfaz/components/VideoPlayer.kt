@@ -1055,8 +1055,10 @@ fun VideoPlayer(
         }
 
         // Orbital streaming loader (Opción 2) with smooth fade to prevent abrupt flicker
+        // Driven by isLoading (set to true when Recovering starts, cleared immediately on READY/isPlaying/firstFrame)
+        // so the background 15s stability verification never leaves the spinner stuck over active video.
         AnimatedVisibility(
-            visible = (isLoading || isRecoveringPlayback) && errorMsg == null,
+            visible = isLoading && errorMsg == null,
             enter = fadeIn(animationSpec = androidx.compose.animation.core.tween(durationMillis = 180)),
             exit = fadeOut(animationSpec = androidx.compose.animation.core.tween(durationMillis = 260)),
             modifier = Modifier.align(Alignment.Center)
